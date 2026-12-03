@@ -16,7 +16,7 @@ from franklinwh_cloud.const import (
     RUN_STATUS, OPERATING_MODES, workModeType,
     TIME_OF_USE, SELF_CONSUMPTION, EMERGENCY_BACKUP,
     SMART_ENERGY_DISPATCH, MODE_SMART_ENERGY_DISPATCH,
-    MODE_MAP,
+    MODE_MAP, CANONICAL_MODE_NAMES,
 )
 from franklinwh_cloud.exceptions import InvalidOperatingMode, InvalidOperatingModeOption
 
@@ -552,23 +552,109 @@ class ModesMixin:
     async def get_operating_mode_name(self, work_mode: int) -> str:
         """Get the canonical name for a working mode.
 
-        Returns the hardcoded canonical name from OPERATING_MODES to
+        Returns the static canonical name from ``CANONICAL_MODE_NAMES`` to
         guarantee a stable, client-safe value regardless of dealer
-        customisation on the gateway side.
+        customisation on the gateway side. Never makes an API call.
 
-        Dynamic mode name fetching (FEAT-MODE-DYNAMIC-LIST) is ON HOLD
-        pending a design decision on graceful degradation — see defect_list.md.
+        Using the gateway's own names here (FEAT-MODE-DYNAMIC-LIST) stays
+        ON HOLD; see ``DEF-DYNAMIC-MODE-REVERT``. For the gateway's own list
+        and names, call :meth:`get_available_modes`.
 
         Parameters
         ----------
         work_mode : int
-            The integer ID of the operating mode (1, 2, 3)
+            The integer ID of the operating mode (1, 2, 3, 7)
 
         Returns
         -------
         str
-            Canonical mode name e.g. "Time-Of-Use", "Self-Consumption",
-            "Emergency Backup". Falls back to "Mode {N}" for unknown IDs.
+            Canonical mode name: "Time-Of-Use", "Self-Consumption",
+            "Emergency Backup" or "Smart Energy Dispatch" (7, fixes
+            DEF-STATS-MODE-7-UNNAMED). Falls back to "Mode {N}" for unknown IDs.
         """
-        return OPERATING_MODES.get(work_mode, f"Mode {work_mode}")
+        return CANONICAL_MODE_NAMES.get(work_mode, f"Mode {work_mode}")
+
+    async def get_available_modes(self):
+        """List the operating modes this gateway offers, from its own list.
+
+        One ``getGatewayTouListV2`` call. Returns one dict per entry in the
+        gateway's list and never adds modes the list lacks, so Smart Energy
+        Dispatch (workMode 7) appears only on a gateway that has it.
+
+        Each dict has ``workMode``, ``canonicalName`` (static, from
+        ``CANONICAL_MODE_NAMES``; compare against this), ``name`` (the
+        gateway's own display name, stripped; may be dealer-customised, so
+        display only), ``soc``, ``minSoc``, ``maxSoc``, ``editSocFlag`` and
+        ``active``. The workMode 7 entry also carries ``sdCanEnable``,
+        ``sdDisableReason`` and ``sdLearningDay`` exactly as received
+        (CONFIRMED keys, 4 captures, app 2.26.1, 2026-12-03).
+
+        Not called by ``get_stats()`` or any polling path
+        (DEF-DYNAMIC-MODE-REVERT).
+
+        Returns
+        -------
+        list[dict]
+        """
+        data = await self.get_gateway_tou_list()
+        result = (data or {}).get("result") or {}
+        current_id = result.get("currendId")
+        modes = []
+        for entry in result.get("list") or []:
+            wm = entry.get("workMode")
+            mode = {
+                "workMode": wm,
+                "canonicalName": CANONICAL_MODE_NAMES.get(wm, f"Mode {wm}"),
+                "name": (entry.get("name") or "").strip()
+                        or CANONICAL_MODE_NAMES.get(wm, f"Mode {wm}"),
+                "soc": entry.get("soc"),
+                "minSoc": entry.get("minSoc"),
+                "maxSoc": entry.get("maxSoc"),
+                "editSocFlag": entry.get("editSocFlag"),
+                "active": current_id is not None and str(entry.get("id")) == str(current_id),
+            }
+            if wm == SMART_ENERGY_DISPATCH:
+                for key in ("sdCanEnable", "sdDisableReason", "sdLearningDay"):
+                    mode[key] = entry.get(key)
+            modes.append(mode)
+        return modes
+
+    async def get_smart_energy_dispatch_status(self, modes=None):
+        """Report whether this gateway is enrolled in Smart Energy Dispatch.
+
+        ``enrolled`` means the gateway's mode list has a workMode 7 entry.
+        CONFIRMED present on an enrolled gateway (4 captures, app 2.26.1,
+        2026-12-03). ASSUMED absent when the in-app invitation hasn't been
+        accepted: no capture from a non-enrolled gateway yet. Settled by one.
+
+        ``getEntranceInfo`` has no field for this (53 captures), and
+        ``checkAiDispatchInvitation`` returned ``false`` on the enrolled
+        gateway, so neither is used.
+
+        Parameters
+        ----------
+        modes : list[dict], optional
+            A :meth:`get_available_modes` result, to avoid a second call.
+
+        Returns
+        -------
+        dict
+            ``enrolled`` (bool), ``can_enable`` (``sdCanEnable``, or None),
+            ``disable_reason``, ``learning_day``, ``active`` (bool), and
+            ``reserve_soc`` (the mode's reserve, or None).
+        """
+        if modes is None:
+            modes = await self.get_available_modes()
+        entry = next((m for m in modes if m.get("workMode") == SMART_ENERGY_DISPATCH), None)
+        if entry is None:
+            return {"enrolled": False, "can_enable": None, "disable_reason": None,
+                    "learning_day": None, "active": False, "reserve_soc": None}
+        return {
+            "enrolled": True,
+            "can_enable": entry.get("sdCanEnable"),
+            "disable_reason": entry.get("sdDisableReason"),
+            "learning_day": entry.get("sdLearningDay"),
+            "active": bool(entry.get("active")),
+            "reserve_soc": entry.get("soc"),
+        }
 

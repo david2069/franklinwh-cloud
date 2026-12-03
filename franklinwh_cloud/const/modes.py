@@ -80,6 +80,18 @@ OPERATING_MODES = {
     "emergency_backup": 3
 }
 
+# Canonical mode names, including Smart Energy Dispatch, for naming a workMode
+# without an API call. Static on purpose: DEF-DYNAMIC-MODE-REVERT showed that
+# gateway/dealer names (e.g. "peak") break clients comparing against these.
+# 1-3 match OPERATING_MODES exactly. Not for iterating "which modes exist":
+# use get_available_modes(), which reads the gateway's own list.
+CANONICAL_MODE_NAMES = {
+    TIME_OF_USE: OPERATING_MODES[1],
+    SELF_CONSUMPTION: OPERATING_MODES[2],
+    EMERGENCY_BACKUP: OPERATING_MODES[3],
+    SMART_ENERGY_DISPATCH: "Smart Energy Dispatch",
+}
+
 # Run mode of Gateway
 RUN_STATUS = {
     0: "Standby",               # Inactive or Idle

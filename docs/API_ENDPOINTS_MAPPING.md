@@ -110,6 +110,8 @@ A complete mapping of the internal `franklinwh-cloud` Python methods to their co
 | `check_ai_dispatch_invitation()` | — | GET | `/hes-gateway/terminal/aiDispatch/checkAiDispatchInvitation` | [View Examples](API_COOKBOOK.md) |
 | `get_ai_offline_disable_flag()` | — | GET | `/hes-gateway/terminal/aiDispatch/getAiOfflineDisableFlag` | [View Examples](API_COOKBOOK.md) |
 | `get_ai_dispatch_summary()` | — | GET | `/hes-gateway/terminal/aiDispatch/getAiDispatchSummary` | [View Examples](API_COOKBOOK.md) |
+| `get_available_modes()` | — | POST | `/hes-gateway/terminal/tou/getGatewayTouListV2` | [View Examples](API_COOKBOOK.md) |
+| `get_smart_energy_dispatch_status()` | — | POST | `/hes-gateway/terminal/tou/getGatewayTouListV2` (via `get_available_modes()`) | [View Examples](API_COOKBOOK.md) |
 | `get_ai_dispatch_explanation()` | — | POST | `/api-smart/ai/assistant/dispatch/explanation` | [View Examples](API_COOKBOOK.md) |
 | `check_vpp_eligibility()` | — | GET | `/hes-gateway/terminal/checkUserVppEligibility` | [View Examples](API_COOKBOOK.md) |
 | `query_compliance_capacity()` | — | GET | `/hes-gateway/terminal/ja12/queryComplianceCapacity` | [View Examples](API_COOKBOOK.md) |

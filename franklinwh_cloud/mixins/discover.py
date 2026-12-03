@@ -369,7 +369,7 @@ class DiscoverMixin:
 
         # 5. Device composite info → solar, electrical, relays, off-grid
         try:
-            from franklinwh_cloud.const import OPERATING_MODES, RUN_STATUS, AGATE_STATE
+            from franklinwh_cloud.const import CANONICAL_MODE_NAMES, RUN_STATUS, AGATE_STATE
 
             comp = await self.get_device_composite_info()
             result = (comp.get("result") or {}) if isinstance(comp, dict) else {}
@@ -422,7 +422,7 @@ class DiscoverMixin:
                 run_st = int(runtime.get("run_status", 0))
                 dev_st = int(result.get("deviceStatus", 0))
                 snap.electrical.operating_mode = mode
-                snap.electrical.operating_mode_name = OPERATING_MODES.get(mode, f"Unknown ({mode})")
+                snap.electrical.operating_mode_name = CANONICAL_MODE_NAMES.get(mode, f"Unknown ({mode})")
                 snap.electrical.run_status = run_st
                 snap.electrical.run_status_name = RUN_STATUS.get(run_st, f"Unknown ({run_st})")
                 snap.electrical.device_status = dev_st

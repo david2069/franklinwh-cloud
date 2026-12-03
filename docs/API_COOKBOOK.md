@@ -1941,8 +1941,11 @@ if getattr(client, "get_metrics", None):
 | 1 | `TIME_OF_USE` | `TIME_OF_USE` | TOU dispatch schedule controls the battery |
 | 2 | `SELF_CONSUMPTION` | `SELF_CONSUMPTION` | Maximise solar self-use |
 | 3 | `EMERGENCY_BACKUP` | `EMERGENCY_BACKUP` | Full battery backup |
+| 7 | — | `SMART_ENERGY_DISPATCH` | Smart Energy Dispatch ("Energy Optimiser" in the AU app). **Enrolled gateways only**; not in `MODE_MAP` or `workModeType`. See [OPERATING_MODES_GUIDE.md](OPERATING_MODES_GUIDE.md#smart-energy-dispatch-workmode-7) |
 
-> Import: `from franklinwh_cloud.const import TIME_OF_USE, SELF_CONSUMPTION, EMERGENCY_BACKUP`
+> Import: `from franklinwh_cloud.const import TIME_OF_USE, SELF_CONSUMPTION, EMERGENCY_BACKUP, SMART_ENERGY_DISPATCH, CANONICAL_MODE_NAMES`
+>
+> Which modes a gateway offers: `await client.get_available_modes()`. Don't infer it from this table.
 
 > Full details in [TOU_SCHEDULE_GUIDE.md](TOU_SCHEDULE_GUIDE.md)
 
@@ -2262,7 +2265,27 @@ await client.update_system_settings(is_pcs_dischg_en=0)
 Query Smart AI scheduling and utility Virtual Power Plant participation details.
 
 ```python
-# Check if the gateway is invited to participate in AI dispatch
+# Is this gateway enrolled in Smart Energy Dispatch? Read from its mode list.
+st = await client.get_smart_energy_dispatch_status()
+print(f"Enrolled: {st['enrolled']}  can enable: {st['can_enable']}  "
+      f"active: {st['active']}  reserve: {st['reserve_soc']}%")
+
+# Today's plan: 288 five-minute slots (measured up to now, forecast after)
+summary = await client.get_ai_dispatch_summary()
+print(f"Estimated saving: {summary['savingsAmount']}")
+
+# The "Today's Plan" text the app shows
+plan = await client.get_ai_dispatch_explanation()
+print(plan["data"]["headline"])
+for a in plan["data"]["dispatchActions"]:
+    print(f"  {a['timeRange']:12} {a['phaseName']}")
+
+# Switch to it, or change only its reserve (both confirmed live)
+await client.set_mode(7)
+await client.update_soc(requestedSOC=15, workMode=7)
+
+# Invitation flag. It returned False on an enrolled gateway (18/18), so
+# don't use it to decide enrolment; use the status call above.
 ai_invite = await client.check_ai_dispatch_invitation()
 print(f"AI Dispatch Invited:    {ai_invite}")
 
