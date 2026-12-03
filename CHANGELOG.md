@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **`set_mode()` Smart Energy Dispatch (workMode 7, `FEAT-SET-MODE-7`)** — `set_mode(7)` (also `"sed"`, `"smart_energy_dispatch"`, `"energy_optimiser"`) switches an enrolled aGate into Smart Energy Dispatch, which the AU app calls "Energy Optimiser". It sends the same `updateTouModeV2` request the app does, preceded by a best-effort `notify_ai_cache()`, as in 1 app capture (2.26.1, 2026-12-03). If the gateway's mode list has no workMode 7 entry (not enrolled), or that entry has `sdCanEnable: false`, it raises `InvalidOperatingModeOption` without writing. `franklinwh-cli mode --set sed` uses it. New constants `SMART_ENERGY_DISPATCH = 7` and `MODE_SMART_ENERGY_DISPATCH`. `MODE_MAP` is unchanged, so code listing modes from it doesn't offer mode 7 to gateways that lack it. Plan: `docs/SET_MODE_SMART_ENERGY_DISPATCH_PLAN.md`. Tests: `tests/test_set_mode_smart_energy_dispatch.py` (+19).
 - **`get_ai_dispatch_summary()`** — reads `aiDispatch/getAiDispatchSummary`, the Smart Energy Dispatch ("Energy Optimiser" in the app) summary: savings, battery SoC and reserve, the day's 5-minute solar/load/battery/SoC/grid series with the cloud's forecast for the rest of the day, and the buy/sell rates. The response is returned raw. Seen once, from app 2.26.1 (2026-12-03), so the docstring marks the series layout INFERRED. Test: `tests/test_new_endpoints.py::test_get_ai_dispatch_summary`.
 
 ### Fixed

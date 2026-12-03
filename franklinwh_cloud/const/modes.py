@@ -18,6 +18,14 @@ TIME_OF_USE = 1
 SELF_CONSUMPTION = 2
 EMERGENCY_BACKUP = 3
 
+# Smart Energy Dispatch ("Energy Optimiser" in the AU app). CONFIRMED: the app
+# switches to it with updateTouModeV2 workMode=7 (1 capture, app 2.26.1,
+# 2026-12-03). It exists only on gateways that accepted the in-app invitation,
+# so it is deliberately NOT in MODE_MAP, which callers iterate to list modes.
+# See docs/SET_MODE_SMART_ENERGY_DISPATCH_PLAN.md.
+SMART_ENERGY_DISPATCH = 7
+MODE_SMART_ENERGY_DISPATCH = "smart_energy_dispatch"
+
 
 class workModeType(Enum):
     """Operating work mode enumeration (Cloud API workMode codes)."""

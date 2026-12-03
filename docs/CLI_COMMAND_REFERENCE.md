@@ -86,7 +86,7 @@ franklinwh-cli mode [options]
 
 | Option | Value | Default | Description |
 |---|---|---|---|
-| `--set` | `MODE` | — | Set mode (tou, self_consumption, emergency_backup, or 1/2/3) |
+| `--set` | `MODE` | — | Set mode (tou, self_consumption, emergency_backup, sed, or 1/2/3/7; sed = Smart Energy Dispatch, enrolled gateways only) |
 | `--soc` | `PCT` | — | Set SOC percentage (used with --set) |
 | `--duration` | `MINS` | — | Duration in minutes for Emergency Backup mode (0 for indefinite, min 30) |
 | `--resume-mode` | `MODE` | — | Mode to switch to after duration expires (tou or self_consumption) |
