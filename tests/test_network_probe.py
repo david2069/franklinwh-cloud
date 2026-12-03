@@ -31,12 +31,12 @@ class TestRedaction:
         ev = probe.Evidence(str(tmp_path / "e.jsonl"))
         payload = {
             "wifi_SSID": "my_home_network", "wifi_Pw": "hunter2xyz",
-            "ap_SSID": "AP_F24170091", "ap_Pw": "A02F24170091", "wifi_Safety": 1,
+            "ap_SSID": "AP_FXXXXXXXX", "ap_Pw": "A02FXXXXXXXX", "wifi_Safety": 1,
         }
         out = ev.redact(payload)
 
         assert "hunter2xyz" not in json.dumps(out)
-        assert "A02F24170091" not in json.dumps(out)
+        assert "A02FXXXXXXXX" not in json.dumps(out)
         assert out["wifi_Safety"] == 1          # non-secret fields survive
 
     def test_ssids_redacted_by_default_but_length_preserved(self, tmp_path):
