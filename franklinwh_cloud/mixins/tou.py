@@ -2561,6 +2561,92 @@ class TouMixin:
         data = await self._get(url, params=params)
         return data.get("result", data)
 
+    async def get_ai_dispatch_explanation(self, date=None, lang="en_US",
+                                          env_id=None, user_type=1):
+        """Get the Smart Energy Dispatch plan explanation for one day.
+
+        This is the text the app shows under "Today's Plan" (app 2.26.1, AU,
+        where the mode is called "Energy Optimiser"): a headline, the day's
+        dispatch actions and the estimated saving. The response is returned
+        raw.
+
+        CONFIRMED (1 capture, app 2.26.1, 2026-12-03): ``POST
+        api-smart/ai/assistant/dispatch/explanation`` with no query string
+        and a JSON body ``{deviceId, date, lang, userId, envId, userType}``.
+        This is a different service from ``hes-gateway``, and its envelope is
+        ``{code, msg, data, success}``. ``data`` holds ``type``, ``title``
+        and ``data``, and the inner ``data`` holds ``headline``,
+        ``dispatchActions`` (each with ``timeRange``, ``startIndex``,
+        ``endIndex``, ``strategy``, ``phaseType``, ``phaseName``,
+        ``socFrom``, ``socTo``, ``summary``, ``detail``), ``date``,
+        ``deviceTimezone`` and ``estimatedSaving`` (``amount``,
+        ``currency``, ``symbol``, ``label``).
+
+        INFERRED (1 sample): ``startIndex``/``endIndex`` index the same
+        288 five-minute slots as ``get_ai_dispatch_summary()``'s
+        ``mergedArrays``, and ``estimatedSaving.amount`` equals that
+        summary's ``savingsAmount`` (today's estimate).
+
+        ASSUMED, with what would settle each:
+
+        - ``envId`` is optional. In the capture it was the app
+          installation's ID (``AND-…``), the same value the app registers
+          with its push token (``updateTerUserFcmToken`` ``identity``).
+          This library has no such ID, so the field is omitted unless
+          ``env_id`` is given. Settled by a live call without it.
+        - ``userType`` 1 is right for a homeowner. The capture sent 1, but
+          the login type for a homeowner is 0 (``LOGIN_TYPE_USER``), so it
+          is a different code with an unknown meaning.
+        - ``date`` is the gateway's local date. It defaults to this
+          machine's local date, which matches when both are in the same
+          timezone.
+
+        Parameters
+        ----------
+        date : str, optional
+            ``YYYY-MM-DD``. Defaults to today's local date.
+        lang : str
+            Response language, as the app sends it (``en_US``).
+        env_id : str, optional
+            The app's installation ID. Omitted when ``None``.
+        user_type : int
+            Sent as ``userType``; 1 as captured.
+
+        Returns
+        -------
+        dict
+            The ``data`` object, or the whole response if it has none.
+
+        Raises
+        ------
+        ValueError
+            If no ``userId`` is known (it comes from a password login).
+        """
+        import datetime
+
+        # fetcher.info is refreshed on re-login; self.info is a copy from init.
+        info = (getattr(getattr(self, "fetcher", None), "info", None)
+                or getattr(self, "info", None) or {})
+        user_id = str(info.get("userId") or "")
+        if not user_id:
+            raise ValueError(
+                "get_ai_dispatch_explanation needs the account's userId, "
+                "which comes from a password login; none is known."
+            )
+        payload = {
+            "deviceId": self.gateway,
+            "date": date or datetime.date.today().isoformat(),
+            "lang": lang,
+            "userId": user_id,
+            "userType": user_type,
+        }
+        if env_id is not None:
+            payload["envId"] = env_id
+        url = self.url_base + "api-smart/ai/assistant/dispatch/explanation"
+        data = await self._post(url, payload, suppress_params=True,
+                                suppress_gateway=True)
+        return data.get("data", data)
+
     async def check_vpp_eligibility(self):
         """Check if the user is eligible for VPP programs.
 
