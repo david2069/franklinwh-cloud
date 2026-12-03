@@ -2008,7 +2008,7 @@ health = await client.get_tou_health(live_stats=last_stats_dict)
 |---|---|---|
 | `ok` | `bool` | `True` only when `health_status == "HEALTHY"` |
 | `health_status` | `str` | `"HEALTHY"` / `"DEGRADED"` / `"FAULT"` |
-| `active_mode` | `str` | Raw mode name from the API |
+| `active_mode` | `str` | `"Time-of-Use"` / `"Self-Consumption"` / `"Emergency Backup"`; for other modes (such as Smart Energy Dispatch, workMode 7) the mode's name from `getGatewayTouListV2`, or `"Mode <n>"` if it has none |
 | `is_tou_mode` | `bool` | Whether the gateway is currently in TOU mode |
 | `sync_status` | `str` | `"SYNC_OK"` / `"SYNC_PENDING"` / `"SYNC_ALERT"` |
 | `tou_send_status` | `int \| None` | Raw `touSendStatus` value |
