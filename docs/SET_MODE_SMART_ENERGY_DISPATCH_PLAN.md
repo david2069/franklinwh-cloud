@@ -102,3 +102,15 @@ franklinwh-cli mode --set self      # from mode 7, if needed
 franklinwh-cli mode --set sed
 franklinwh-cli mode --json           # read back: workMode 7
 ```
+
+### Result (owner-run, 2026-12-03, AU gateway)
+
+PASSED. `mode --set sed` acked, and `mode --json` read back `workMode: 7`,
+`name: "Smart Energy Dispatch"`, `soc: 13` (the mode-7 reserve set in the app).
+Mode 7 held until the owner switched away. `mode --set self` read back
+`workMode: 2`, so both directions work.
+
+During that run `notify_ai_cache()` timed out after 30 s and the switch still
+succeeded. That is 1 sample: it supports keeping the call best effort, and does
+not show the call is unnecessary. `deviceStatus` was 0 at write time and 1 on
+every later read.
