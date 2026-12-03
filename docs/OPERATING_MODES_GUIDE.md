@@ -32,8 +32,72 @@ If the system is grid-tied, the aGate will support rich TOU parameterization.
 > **The Emergency Fallback**  
 > If an aGate is neither Grid-Tied (**False**) nor equipped with Solar PV (**False**), the firmware strictly restricts the system. The Cloud API will **only** validate and support the `Emergency Backup` mode. Any attempts by an API client to push an abstract `Self-Consumption` or `Load Shifting` Mode command to a mechanically isolated aGate will silently fail or reject.
 
+## Smart Energy Dispatch (workMode 7)
+
+Smart Energy Dispatch is FranklinWH's cloud-planned mode. The AU app calls it
+"Energy Optimiser". It is **opt-in**: it exists only on a gateway whose owner
+accepted the in-app invitation. So no fixed list can say whether to offer it.
+
+**How to tell whether a gateway has it.** Read the gateway's own mode list.
+`getEntranceInfo` has no field for it (22 keys, 53 captures), and
+`check_ai_dispatch_invitation()` returned `false` on an enrolled gateway, so
+neither one decides it.
+
+| Evidence | Tier |
+|---|---|
+| An enrolled gateway's `getGatewayTouListV2` list has a `workMode: 7` entry with `sdCanEnable`, `sdDisableReason`, `sdLearningDay`, `sdActiveTimeUtc` | CONFIRMED (4 captures, app 2.26.1, plus live library reads, 2026-12-04) |
+| A gateway that hasn't accepted the invitation has no such entry | ASSUMED: no capture from a non-enrolled gateway yet |
+| `sdCanEnable: false` means it can't be switched on now; `sdDisableReason` says why | ASSUMED: only `true` seen |
+
+```python
+st = await client.get_smart_energy_dispatch_status()
+# {"enrolled": True, "can_enable": True, "disable_reason": None,
+#  "learning_day": None, "active": False, "reserve_soc": 13.0}
+
+for m in await client.get_available_modes():
+    # canonicalName is static: compare against it.
+    # name is the gateway's own display name and may be dealer-customised.
+    print(m["workMode"], m["canonicalName"], m["name"], m["soc"], m["active"])
+```
+
+**Switching to it and setting its reserve.** Both are CONFIRMED live
+(2026-12-03/04):
+
+```python
+await client.set_mode(7)                           # or "sed", "smart_energy_dispatch"
+await client.update_soc(requestedSOC=15, workMode=7)   # reserve only, no switch
+```
+
+```bash
+franklinwh-cli mode --set sed
+franklinwh-cli mode --soc 15 --for sed
+```
+
+`set_mode(7)` refuses without writing if the gateway has no mode-7 entry, or
+if `sdCanEnable` is false. Mode 7 has its **own reserve**, separate from the
+other modes, as each mode does. Read the result back with `get_mode()`: an
+accepted write is not a confirmation.
+
+**Things to know:**
+
+- It isn't in `MODE_MAP`, deliberately. Code that iterates `MODE_MAP` to
+  build a menu won't offer it to gateways that lack it. Use
+  `get_available_modes()` instead. `CANONICAL_MODE_NAMES[7]` is
+  `"Smart Energy Dispatch"`.
+- Its `oldIndex` (the Modbus mode code in the cloud list) is **3**, the same
+  as Time-of-Use (CONFIRMED, 4 captures). INFERRED: the Modbus mode register
+  alone may not tell the two apart. Nobody has read it while mode 7 ran.
+- Over Direct Connect (local), the same mode reportedly appears with a
+  different id and type. That is unconfirmed here; see the
+  franklinwh-direct-connect-api project.
+- The plan the cloud makes is readable with `get_ai_dispatch_summary()`
+  (5-minute series) and `get_ai_dispatch_explanation()` (the "Today's Plan"
+  text). The explanation's indices cover 288 five-minute slots of the local
+  day (CONFIRMED live); the summary's series use the same layout (INFERRED).
+
 ## Client Responsibility
 When building a custom dashboard (like the `franklinwh-ha-integrator`), perform the following on startup:
-1. Hit the gateway/entrance discovery endpoints to retrieve the boolean definitions for `is_grid_tied` and `has_solar`.
-2. Construct the mode drop-down menu dynamically based on those two booleans.
+1. Call `get_available_modes()` to get the modes this gateway actually offers, including Smart Energy Dispatch when enrolled. Show `name`; compare and store `workMode` or `canonicalName`.
+2. Hit the gateway/entrance discovery endpoints to retrieve the boolean definitions for `is_grid_tied` and `has_solar`, and use them to explain why a mode is unavailable.
 3. Fallback to *Emergency Backup Only* to prevent frustrating the end-user with broken/ignored commands.
+4. Don't call `get_available_modes()` on every poll. The list changes only when the owner changes settings or enrols, and `DEF-DYNAMIC-MODE-REVERT` shows the cost of fetching it in a polling path.
