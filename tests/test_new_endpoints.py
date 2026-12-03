@@ -236,3 +236,57 @@ async def test_whether_popup(mock_get, mock_client):
         "https://energy.franklinwh.com/hes-gateway/terminal/feedback/whetherPopUp",
         params={"gatewayId": "10060006AXXXXXXXXX", "type": "3"}
     )
+
+
+# Shape from 1 capture (app 2.26.1, 2026-12-03); text shortened, ids are placeholders.
+_EXPLANATION_RESPONSE = {
+    "code": 200, "msg": "Request Success", "success": True,
+    "data": {
+        "type": "dispatch_plan", "title": "Today's Dispatch",
+        "data": {
+            "headline": "Holding charge for the evening peak.",
+            "dispatchActions": [{
+                "timeRange": "17:20-17:30", "startIndex": 208, "endIndex": 209,
+                "strategy": "F", "phaseType": "UNKNOWN", "phaseName": "Holding charge",
+                "socFrom": 83, "socTo": 83, "summary": "Battery holds its charge.", "detail": None,
+            }],
+            "date": "2026-12-03", "deviceTimezone": "Australia/Sydney",
+            "estimatedSaving": {"amount": 2.19, "currency": "AUD", "symbol": "A$", "label": "Est. saving"},
+        },
+    },
+}
+
+
+@pytest.mark.asyncio
+@patch.object(Client, '_post', return_value=_EXPLANATION_RESPONSE)
+async def test_get_ai_dispatch_explanation(mock_post, mock_client):
+    res = await mock_client.get_ai_dispatch_explanation(date="2026-12-03")
+    assert res["data"]["estimatedSaving"]["amount"] == 2.19
+    assert res["data"]["dispatchActions"][0]["startIndex"] == 208
+    mock_post.assert_called_once_with(
+        "https://energy.franklinwh.com/api-smart/ai/assistant/dispatch/explanation",
+        {"deviceId": "10060006AXXXXXXXXX", "date": "2026-12-03", "lang": "en_US",
+         "userId": "12345", "userType": 1},
+        suppress_params=True,
+        suppress_gateway=True,
+    )
+
+
+@pytest.mark.asyncio
+@patch.object(Client, '_post', return_value=_EXPLANATION_RESPONSE)
+async def test_get_ai_dispatch_explanation_env_id_and_default_date(mock_post, mock_client):
+    import datetime
+    await mock_client.get_ai_dispatch_explanation(env_id="AND-0-placeholder")
+    body = mock_post.call_args[0][1]
+    assert body["envId"] == "AND-0-placeholder"
+    assert body["date"] == datetime.date.today().isoformat()
+
+
+@pytest.mark.asyncio
+@patch.object(Client, '_post', return_value=_EXPLANATION_RESPONSE)
+async def test_get_ai_dispatch_explanation_needs_user_id(mock_post, mock_client):
+    mock_client.fetcher.info = {"token": "t"}
+    mock_client.info = None
+    with pytest.raises(ValueError, match="userId"):
+        await mock_client.get_ai_dispatch_explanation()
+    mock_post.assert_not_called()
