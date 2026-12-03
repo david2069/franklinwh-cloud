@@ -2229,7 +2229,8 @@ class TouMixin:
         dict
             ok                 : bool
             health_status      : 'HEALTHY' | 'DEGRADED' | 'FAULT' | 'UNKNOWN'
-            active_mode        : 'Time-of-Use' | 'Self-Consumption' | 'Emergency Backup'
+            active_mode        : 'Time-of-Use' | 'Self-Consumption' | 'Emergency Backup',
+                                 or the mode_list entry's name for other modes
             is_tou_mode        : bool
             sync_status        : 'SYNC_OK' | 'SYNC_PENDING' | 'SYNC_ALERT' | 'UNKNOWN'
             sync_message       : str  (touAlertMessage or '')
@@ -2269,11 +2270,17 @@ class TouMixin:
         # Resolve active workMode and label from currendId
         _WORK_MODE_LABELS = {1: "Time-of-Use", 2: "Self-Consumption", 3: "Emergency Backup"}
         active_work_mode = None
+        active_entry_name = None
         for m in mode_list:
             if m.get("id") == current_id:
                 active_work_mode = m.get("workMode")
+                active_entry_name = m.get("name")
                 break
-        active_mode = _WORK_MODE_LABELS.get(active_work_mode, f"Mode {active_work_mode}")
+        # Modes 1-3 keep their fixed labels; other modes (e.g. workMode 7,
+        # "Smart Energy Dispatch") take the name from their mode_list entry.
+        active_mode = (_WORK_MODE_LABELS.get(active_work_mode)
+                       or active_entry_name
+                       or f"Mode {active_work_mode}")
         is_tou_mode = (active_work_mode == 1)
 
         # Derive sync_status from touSendStatus / touAlertMessage.
