@@ -2536,9 +2536,20 @@ class TouMixin:
         INFERRED (1 sample): each ``mergedArrays`` series has 288 slots, one
         per 5 minutes of the local day. Slots before ``deviceTime`` are
         measured, the slot at it is ``null``, and later slots are a forecast
-        in hourly blocks. Battery negative = charging, grid positive =
-        importing. Disproved by a capture whose series length or ``null``
-        position doesn't line up with ``deviceTime``.
+        in hourly blocks. Disproved by a capture whose series length or
+        ``null`` position doesn't line up with ``deviceTime``.
+
+        INFERRED (1 sample, plus the app's "Today's Plan" chart, which draws
+        these series solid up to now and dashed after it): battery negative
+        = charging, grid positive = importing. In the chart the SoC rises
+        while the battery series is below zero. The app labels the
+        ``battery`` series "aPowers".
+
+        ASSUMED (owner report, not captured): the forecast is generated only
+        when the tariff has rates for every period, so a summary without a
+        plan points to missing ``electricityRate`` entries rather than to
+        the mode being off. Settled by a capture from a gateway whose tariff
+        leaves a period without a rate.
 
         Returns
         -------
