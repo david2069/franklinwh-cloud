@@ -2582,18 +2582,31 @@ class TouMixin:
         ``deviceTimezone`` and ``estimatedSaving`` (``amount``,
         ``currency``, ``symbol``, ``label``).
 
-        INFERRED (1 sample): ``startIndex``/``endIndex`` index the same
-        288 five-minute slots as ``get_ai_dispatch_summary()``'s
-        ``mergedArrays``, and ``estimatedSaving.amount`` equals that
-        summary's ``savingsAmount`` (today's estimate).
+        CONFIRMED (2 samples: the app capture and 1 live library call,
+        2026-12-04): ``startIndex``/``endIndex`` index 288 five-minute slots
+        of the local day, with the end index included. In the live call 9
+        actions covered 0-287 with no gap or overlap, and each
+        ``timeRange`` matched (0-46 = 00:00-03:55). INFERRED: these are the
+        same slots as ``get_ai_dispatch_summary()``'s ``mergedArrays``.
+
+        OBSERVED codes (2 samples, meanings not documented): ``strategy``
+        ``C``, ``D``, ``E``, ``F``, ``H``, ``UNKNOWN``; ``phaseType``
+        ``SELF_CONSUMPTION``, ``APOWER_STANDBY``, ``APOWER_TO_HOME``,
+        ``APOWER_TO_HOME_GRID``, ``UNKNOWN`` (the last with phaseName
+        "Smart dispatch not running"). ``socFrom``/``socTo`` can be null.
+
+        ``estimatedSaving`` can be absent. It was present in the app capture
+        (the mode active, ``amount`` equal to the summary's
+        ``savingsAmount``) and absent in the live call (Self-Consumption
+        active). INFERRED: it appears only while the mode is running.
+
+        ``envId`` is not required. CONFIRMED by 1 live call without it,
+        which returned a full plan (2026-12-04). The app sends its own
+        installation ID (``AND-…``, also its push-token ``identity``); this
+        library has none, so the field is omitted unless ``env_id`` is given.
 
         ASSUMED, with what would settle each:
 
-        - ``envId`` is optional. In the capture it was the app
-          installation's ID (``AND-…``), the same value the app registers
-          with its push token (``updateTerUserFcmToken`` ``identity``).
-          This library has no such ID, so the field is omitted unless
-          ``env_id`` is given. Settled by a live call without it.
         - ``userType`` 1 is right for a homeowner. The capture sent 1, but
           the login type for a homeowner is 0 (``LOGIN_TYPE_USER``), so it
           is a different code with an unknown meaning.
