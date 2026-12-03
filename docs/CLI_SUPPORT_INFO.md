@@ -74,7 +74,7 @@ Live power flow snapshot from `getDeviceCompositeInfo` (cmdType 203).
 | Battery SoC | `soc` | % (on its own line, separate from Battery kW) |
 | Grid | `p_uti` + grid state | kW + Connected/Disconnected |
 | Home | `p_load` | kW |
-| Mode | `work_mode_desc` | Time-Of-Use / Self-Consumption / Emergency Backup |
+| Mode | `work_mode_desc` | Time-Of-Use / Self-Consumption / Emergency Backup / Smart Energy Dispatch |
 | TOU Programme | `tou_mode_desc` | Vendor tariff schedule name (e.g. "Ausgrid EA11 TOU") |
 | Run Status | `run_status_desc` | Standby / Charging / Discharging / VPP Mode |
 | Ambient Temp | `t_amb` | °C |
