@@ -38,6 +38,8 @@ franklinwh-cli schema --filter tou              # only TOU schedule blocks
 franklinwh-cli schema --filter relay            # only relay fields
 franklinwh-cli schema --filter grid             # only Grid Power Control Limits section
 franklinwh-cli schema --filter network          # connectivity inventory (WiFi/Ethernet/4G)
+franklinwh-cli schema --filter entrance         # programme & feature flags (get_entrance_info)
+franklinwh-cli schema --filter "battery bonus"  # bbEntrance, bonusEnable and bbDischargePower
 franklinwh-cli schema --live --filter network   # + current state and a health check
 franklinwh-cli schema --json                    # machine-readable JSON
 franklinwh-cli schema --live --json             # JSON + live values
@@ -56,6 +58,7 @@ franklinwh-cli schema --live --filter power     # filtered with live values
 | TOU Schedule Blocks | `📅` | `setTouSchedule` / `getTouList` | No (static) |
 | Grid Power Control Limits | `⚡` | `get_power_control_settings` (REST) | Yes (live only) |
 | Network Capabilities & Settings | `🌐` | cmdType 317 / 339 / 341 + `getHomeGatewayList` | No (static) |
+| Programme & Feature Flags | `🏷️` | `get_entrance_info` (REST) | No (static) / Yes (live) |
 | Network — Current State | `📶` | `get_network_state()` | Yes (`--live`) |
 | Network — Health Check | `🩺` | derived from current state | Yes (`--live`) |
 
@@ -250,6 +253,44 @@ $ franklinwh-cli schema --live --filter grid
   gridMax                         gridMax                 ...  kW / -1   Unlimited (-1)
   gridMaxFlag                     gridMaxFlag             ...  int       2
 ```
+
+---
+
+### Programme & Feature Flags (`get_entrance_info`)
+
+Every `getEntranceInfo` key that `get_power_control_settings` doesn't already
+return, in three groups. An `*Entrance` flag means the programme is
+**available** to this gateway, **not** that it joined
+(`DEF-PROGRAMME-ENTRANCE-OVERCLAIM`). `--live` reuses the one
+`get_entrance_info()` read that also gates the JA12 query, so it adds no call.
+JSON output puts these under `"entrance"`.
+
+```
+🏷️ Programme & Feature Flags  (get_entrance_info)
+  *Entrance = the programme is AVAILABLE to this gateway, not that it joined.
+
+  ── Programmes (available, not enrolled)
+  sgipEntrance        ...  0/1   0      (SGIP (CA). Not the same field as sgipFlag (Grid Limits → Programmes))
+  ja12Entrance        ...  0/1   0      (JA12 (CA Title 24))
+  sdcpFlag            ...  bool  False  (SDCP; meaning unsourced (DEF-SDCP-MEANING-UNSOURCED))
+
+  ── Battery Bonus (HI)
+  bbEntrance          ...  0/1   0      (Battery Bonus (Hawaii))
+  bonusEnable         ...  flag  —
+
+  ── Controls & Setup
+  pcsEntrance         ...  0/1   1      (grid import/export controls offered)
+  tariffSettingFlag   ...  bool  True
+  slSettingFlag       ...  int   1      (meaning unknown)
+  needCtTest          ...  bool  False
+  chargingPowerLimited ... bool  False
+  ahubAddressingFlag  ...  flag  —      (aHub detected)
+  backupSolution      ...  any   —
+```
+
+`sgipFlag` (from `get_power_control_settings`, under Grid Limits → Programmes)
+and `sgipEntrance` are different fields. On one AU gateway `sgipFlag` was 1
+while `sgipEntrance` was 0 in all 53 captures, which is why both are shown.
 
 ---
 

@@ -322,6 +322,45 @@ GRID_LIMITS_SCHEMA = {
     "isCalifornia":             ("isCalifornia",             "get_power_control_settings", "0/1",     "Programmes"),
 }
 
+# Source: get_entrance_info() (REST). DEF-SCHEMA-ENTRANCE-FLAGS-MISSING.
+# Keys that get_power_control_settings also returns (gridFlag, solarFlag, the
+# limits, bbDischargePower) stay in GRID_LIMITS_SCHEMA only. Meanings follow
+# docs/API_FIELD_REGISTRY.md. An *Entrance flag means a programme is AVAILABLE
+# to the gateway, not that it joined (DEF-PROGRAMME-ENTRANCE-OVERCLAIM).
+ENTRANCE_SCHEMA = {
+    "sgipEntrance":         ("sgipEntrance",         "get_entrance_info", "0/1",  "Programmes (available, not enrolled)"),
+    "ja12Entrance":         ("ja12Entrance",         "get_entrance_info", "0/1",  "Programmes (available, not enrolled)"),
+    "sdcpFlag":             ("sdcpFlag",             "get_entrance_info", "bool", "Programmes (available, not enrolled)"),
+    "bbEntrance":           ("bbEntrance",           "get_entrance_info", "0/1",  "Battery Bonus (HI)"),
+    "bonusEnable":          ("bonusEnable",          "get_entrance_info", "flag", "Battery Bonus (HI)"),
+    "pcsEntrance":          ("pcsEntrance",          "get_entrance_info", "0/1",  "Controls & Setup"),
+    "tariffSettingFlag":    ("tariffSettingFlag",    "get_entrance_info", "bool", "Controls & Setup"),
+    "slSettingFlag":        ("slSettingFlag",        "get_entrance_info", "int",  "Controls & Setup"),
+    "needCtTest":           ("needCtTest",           "get_entrance_info", "bool", "Controls & Setup"),
+    "chargingPowerLimited": ("chargingPowerLimited", "get_entrance_info", "bool", "Controls & Setup"),
+    "ahubAddressingFlag":   ("ahubAddressingFlag",   "get_entrance_info", "flag", "Controls & Setup"),
+    "backupSolution":       ("backupSolution",       "get_entrance_info", "any",  "Controls & Setup"),
+}
+
+# Shown beside a row; registry wording, not new claims.
+ENTRANCE_NOTES = {
+    "sgipEntrance": "SGIP (CA). Not the same field as sgipFlag (Grid Limits → Programmes)",
+    "ja12Entrance": "JA12 (CA Title 24)",
+    "sdcpFlag": "SDCP; meaning unsourced (DEF-SDCP-MEANING-UNSOURCED)",
+    "bbEntrance": "Battery Bonus (Hawaii)",
+    "pcsEntrance": "grid import/export controls offered",
+    "slSettingFlag": "meaning unknown",
+    "ahubAddressingFlag": "aHub detected",
+}
+
+
+def _entrance_filtered_out(filter_group, group) -> bool:
+    if not filter_group:
+        return False
+    f = filter_group.lower()
+    return f not in group.lower() and f not in "entrance"
+
+
 TOU_SCHEMA = {
     "startHourTime":        ("startHourTime",      "setTouSchedule",   "HH:MM", "Time Block"),
     "endHourTime":          ("endHourTime",        "setTouSchedule",   "HH:MM", "Time Block"),
@@ -533,24 +572,34 @@ async def run(client, json_output: bool = False, show_live: bool = False,
             if not json_output:
                 print(f"⚠ No smart circuit data: {e}")
 
-    live_ja12 = None
+    # One get_entrance_info() read feeds both the entrance section and the
+    # JA12 gate.
+    live_entrance = None
     if show_live:
         try:
             entrance = await client.get_entrance_info()
-            ent = (entrance.get("result") or {}) if isinstance(entrance, dict) else {}
-            if ent.get("ja12Entrance"):
-                live_ja12 = await client.query_compliance_capacity()
+            live_entrance = (entrance.get("result") or {}) if isinstance(entrance, dict) else {}
+        except Exception as e:
+            if not json_output:
+                print(f"⚠ Could not fetch entrance flags: {e}")
+
+    live_ja12 = None
+    if live_entrance and live_entrance.get("ja12Entrance"):
+        try:
+            live_ja12 = await client.query_compliance_capacity()
         except Exception as e:
             if not json_output:
                 print(f"⚠ Could not check JA12 compliance capacity: {e}")
 
     if json_output:
         _json_output(live_current, live_totals, live_grid_limits, filter_group,
-                     live_network, live_ja12, live_generator, live_sc)
+                     live_network, live_ja12, live_generator, live_sc,
+                     live_entrance=live_entrance)
         return
 
     _terminal_output(live_current, live_totals, live_grid_limits, filter_group,
-                     live_network, live_ja12, live_generator, live_sc)
+                     live_network, live_ja12, live_generator, live_sc,
+                     live_entrance=live_entrance)
 
 
 def _totals_filtered_out(filter_group, group) -> bool:
@@ -576,7 +625,7 @@ def _totals_filtered_out(filter_group, group) -> bool:
 
 def _json_output(live_current, live_totals, live_grid_limits, filter_group,
                  live_network=None, live_ja12=None, live_generator=None,
-                 live_sc=None):
+                 live_sc=None, live_entrance=None):
     """Emit JSON schema output."""
     result = {"current": {}, "totals": {}, "grid_limits": {}}
 
@@ -658,6 +707,17 @@ def _json_output(live_current, live_totals, live_grid_limits, filter_group,
             entry["live_value"] = _sc_live(live_sc, a)
         result["smart_circuit_schedule"][f] = entry
 
+    result["entrance"] = {}
+    for field, (api_key, source, units, group) in ENTRANCE_SCHEMA.items():
+        if _entrance_filtered_out(filter_group, group):
+            continue
+        entry = {"api_key": api_key, "source": source, "units": units, "group": group}
+        if field in ENTRANCE_NOTES:
+            entry["note"] = ENTRANCE_NOTES[field]
+        if live_entrance is not None:
+            entry["live_value"] = live_entrance.get(api_key)
+        result["entrance"][field] = entry
+
     if live_ja12 is not None:
         result["ja12_compliance_capacity"] = live_ja12
 
@@ -666,7 +726,7 @@ def _json_output(live_current, live_totals, live_grid_limits, filter_group,
 
 def _terminal_output(live_current, live_totals, live_grid_limits, filter_group,
                      live_network=None, live_ja12=None, live_generator=None,
-                     live_sc=None):
+                     live_sc=None, live_entrance=None):
     """Emit human-readable schema table."""
     print_header("API Field Schema — Current & Totals")
 
@@ -962,6 +1022,29 @@ def _terminal_output(live_current, live_totals, live_grid_limits, filter_group,
                    f"{source:<{col_src}}  {units:<{col_units}}")
             if live_sc is not None:
                 row += f" {_fmt_value(_sc_live(live_sc, api_key))}"
+            print(row)
+
+    # ── Programme & feature flags (get_entrance_info) ──────────────────
+    entrance_rows = [(f, spec) for f, spec in ENTRANCE_SCHEMA.items()
+                     if not _entrance_filtered_out(filter_group, spec[3])]
+    if entrance_rows:
+        print()
+        print_section("🏷️", "Programme & Feature Flags  (get_entrance_info)")
+        print("  *Entrance = the programme is AVAILABLE to this gateway, not that it joined.")
+        print()
+        print(_header_row())
+        print(_divider())
+        ent_group = None
+        for field, (api_key, source, units, group) in entrance_rows:
+            if group != ent_group:
+                print(f"\n  ── {group}")
+                ent_group = group
+            row = (f"  {field:<{col_field}}  {api_key:<{col_key}}  "
+                   f"{source:<{col_src}}  {units:<{col_units}}")
+            if live_entrance is not None:
+                row += f"  {_fmt_value(live_entrance.get(api_key))}"
+            if field in ENTRANCE_NOTES:
+                row += f"   ({ENTRANCE_NOTES[field]})"
             print(row)
 
     ja12_filtered = (not filter_group
