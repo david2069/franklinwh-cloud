@@ -130,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     # mode
     sub_mode = subs.add_parser("mode", help="Get or set operating mode")
     sub_mode.add_argument("--set", dest="set_mode", metavar="MODE",
-                          help="Set mode (tou, self_consumption, emergency_backup, or 1/2/3)")
+                          help="Set mode (tou, self_consumption, emergency_backup, sed, or 1/2/3/7; sed = Smart Energy Dispatch, enrolled gateways only)")
     sub_mode.add_argument("--soc", type=int, metavar="PCT",
                           help="Set SOC percentage (used with --set)")
     sub_mode.add_argument("--duration", type=int, metavar="MINS",

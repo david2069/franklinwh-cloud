@@ -22,6 +22,9 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
             mode_val = 2
         elif mode_str in ["3", "emergency_backup", "emergencybackup", "emergency", "backup"]:
             mode_val = 3
+        elif mode_str in ["7", "smart_energy_dispatch", "smartenergydispatch", "smart_dispatch", "sed",
+                          "energy_optimiser", "energy_optimizer"]:
+            mode_val = 7
         else:
             for mode_num, mode_name in MODE_MAP.items():
                 if isinstance(mode_name, str) and mode_str in mode_name.lower():
@@ -34,7 +37,7 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
                 mode_val = int(set_mode)
             except ValueError:
                 print_warning(f"Unknown mode: {set_mode}")
-                print(f"  Available modes: tou (1), self_consumption (2), emergency_backup (3)")
+                print(f"  Available modes: tou (1), self_consumption (2), emergency_backup (3), sed (7, if enrolled)")
                 return
 
         kwargs = {"requestedOperatingMode": mode_val}

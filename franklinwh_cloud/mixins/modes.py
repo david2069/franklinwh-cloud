@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from franklinwh_cloud.const import (
     RUN_STATUS, OPERATING_MODES, workModeType,
     TIME_OF_USE, SELF_CONSUMPTION, EMERGENCY_BACKUP,
+    SMART_ENERGY_DISPATCH, MODE_SMART_ENERGY_DISPATCH,
     MODE_MAP,
 )
 from franklinwh_cloud.exceptions import InvalidOperatingMode, InvalidOperatingModeOption
@@ -50,6 +51,18 @@ class ModesMixin:
                 1 = Time-Of-Use
                 2 = Self Consumption
                 3 = Emergency Backup
+                7 = Smart Energy Dispatch ("Energy Optimiser" in the AU app).
+                    Aliases: 'smart_energy_dispatch', 'smart_dispatch',
+                    'sed', 'energy_optimiser', 'energy_optimizer'.
+                    Only on gateways that accepted the in-app invitation; if
+                    the gateway's mode list has no workMode 7 entry this
+                    raises InvalidOperatingModeOption. It also raises if that
+                    entry has sdCanEnable == False (ASSUMED to mean the
+                    backend refuses; only True has been seen). The owner
+                    reports the mode needs tariff rates for every period
+                    (ASSUMED, not captured). Like the app, this calls
+                    notify_ai_cache() first, best effort.
+                    CONFIRMED request shape: 1 app capture, 2026-12-03.
 
             Extended TOU aliases (all map to mode 1 internally):
                 'tou_battery_import' — Force battery to import from grid
@@ -134,6 +147,8 @@ class ModesMixin:
                     reqdurationMinutes = int(reqdurationMinutes)
                     if reqdurationMinutes < 30 or reqdurationMinutes > 4320:
                         raise InvalidOperatingModeOption(f"Invalid for this mode: durationMinutes requested: '{reqdurationMinutes}'. Duration must be >= 30 and <= 4320 minutes")
+            case "7" | "smart_energy_dispatch" | "smartenergydispatch" | "smart_dispatch" | "sed" | "energy_optimiser" | "energy_optimizer":
+                requestedOperatingMode = SMART_ENERGY_DISPATCH
             case _:
                 raise InvalidOperatingMode(f"Invalid mode requested: {requestedOperatingMode}")
 
@@ -151,7 +166,7 @@ class ModesMixin:
                     raise InvalidOperatingModeOption(f"Invalid reserve SOC value requested: {requestedSOC}")
 
         logger.debug(f"set_mode: Validated requested Operating Mode: {requestedOperatingMode}, Reserve SOC: {requestedSOC}, Backup Forever Flag: {reqbackupForeverFlag}, Next Work Mode: {reqnextWorkMode}, Duration Minutes: {reqdurationMinutes}")
-        logger.debug(f"set_mode: lookup MODE_MAP for {requestedOperatingMode} {MODE_MAP[requestedOperatingMode]}")
+        logger.debug(f"set_mode: lookup MODE_MAP for {requestedOperatingMode} {MODE_MAP.get(requestedOperatingMode)}")
 
         # ── Composite info — use hint if caller already holds fresh data ──────
         if composite_hint is not None:
@@ -197,7 +212,24 @@ class ModesMixin:
             logger.debug(f"set_mode: Retrieved operating mode details for currendId={currendId}: workMode={workMode}, oldIndex={oldIndex}, name={name}, soc={current_soc}, editSocFlag={editSocFlag}, electricityType={electricityType}, maxSoc={maxSoc}, minSoc={minSoc}")
         else:
             mesg = f"set_mode: Error: requestedOperatingMode={requestedOperatingMode} was NOT found in result list"
+            if requestedOperatingMode == SMART_ENERGY_DISPATCH:
+                mesg += " (Smart Energy Dispatch appears only after the in-app invitation is accepted)"
             raise InvalidOperatingModeOption(mesg)
+
+        if requestedOperatingMode == SMART_ENERGY_DISPATCH:
+            # ASSUMED: sdCanEnable False means the backend refuses mode 7. Only
+            # True has been seen (1 capture), so only an explicit False blocks.
+            if touList[0].get("sdCanEnable") is False:
+                reason = touList[0].get("sdDisableReason") or "no reason given"
+                raise InvalidOperatingModeOption(
+                    f"set_mode: Smart Energy Dispatch cannot be enabled on this gateway: {reason}"
+                )
+            # The app warms the AI cache 15 s before switching (1 capture). Whether
+            # the switch needs it is unknown, so a failure here doesn't stop it.
+            try:
+                await self.notify_ai_cache()
+            except Exception as exc:
+                logger.warning(f"set_mode: notify_ai_cache failed before Smart Energy Dispatch switch: {exc}")
 
         backupForeverFlag = str(tou_res["result"]["backupForeverFlag"])
         nextWorkMode = tou_res["result"]["nextWorkMode"]
@@ -265,7 +297,10 @@ class ModesMixin:
         if "soc=" not in url:
             url = url + "&soc=20"
 
-        mode_name = MODE_MAP.get(requestedOperatingMode, f"Unknown Mode {requestedOperatingMode}")
+        if requestedOperatingMode == SMART_ENERGY_DISPATCH:
+            mode_name = name or MODE_SMART_ENERGY_DISPATCH
+        else:
+            mode_name = MODE_MAP.get(requestedOperatingMode, f"Unknown Mode {requestedOperatingMode}")
         logger.debug(f"set_mode: *switching operating work mode to '{mode_name}' currendId={currendId} oldIndex={oldIndex}  for aGate {_mask_serial(self.gateway)}")
         logger.debug(f"set_mode: POST URL = {_redact_url(url)}")
 
