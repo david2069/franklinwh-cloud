@@ -26,6 +26,7 @@ from franklinwh_cloud.const.devices import UNASSIGNED_IPS
 from franklinwh_cloud.exceptions import (
     DeviceTimeoutException,
     FranklinWHError,
+    FranklinWHTimeoutError,
     GatewayOfflineException,
 )
 from franklinwh_cloud.models import MqttCmd
@@ -484,7 +485,8 @@ class NetworkMixin:
                 # not a verification at all (defect 6).
                 self._invalidate_network_cache()
                 net = await self.get_network_info()
-            except (DeviceTimeoutException, GatewayOfflineException, FranklinWHError):
+            except (DeviceTimeoutException, GatewayOfflineException, FranklinWHError,
+                    FranklinWHTimeoutError):
                 unreachable += 1
                 stable = 0
                 logger.debug(
@@ -506,7 +508,8 @@ class NetworkMixin:
             # Only now is the extra 337 read worth its sendMqtt budget.
             try:
                 cfg = await self.get_wifi_config()
-            except (DeviceTimeoutException, GatewayOfflineException, FranklinWHError):
+            except (DeviceTimeoutException, GatewayOfflineException, FranklinWHError,
+                    FranklinWHTimeoutError):
                 unreachable += 1
                 stable = 0
                 continue
@@ -527,7 +530,7 @@ class NetworkMixin:
                         "net_status_raw": conn.get("netStatus"),
                     }
                 except (DeviceTimeoutException, GatewayOfflineException,
-                        FranklinWHError):
+                        FranklinWHError, FranklinWHTimeoutError):
                     pass  # best-effort only; never gates success
 
                 return {
@@ -711,8 +714,22 @@ class NetworkMixin:
                 "verification": {"state": "skipped", "reason": "preflight refused"},
             }
 
-        # 5. The write.
-        ack = await self.set_wifi_credentials(ssid, password, confirm=True)
+        # 5. The write. A timeout here means *outcome unknown*, not failure:
+        # on 2026-12-04 a write that timed out at 30 s was applied anyway
+        # (docs/troubleshooting/2026-12-03_sendmqtt_504.md). Never retry it;
+        # let the verify loop find out what happened.
+        try:
+            ack = await self.set_wifi_credentials(ssid, password, confirm=True)
+        except FranklinWHTimeoutError:
+            logger.warning(
+                "switch_to_wifi: no answer to the write within 30 s; it may have "
+                "been applied. Not retrying%s.",
+                "; verifying" if verify else "",
+            )
+            ack = {
+                "state": "unknown",
+                "reason": "no answer within 30 s; the write may have been applied",
+            }
 
         if not verify:
             return {

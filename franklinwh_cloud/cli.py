@@ -636,18 +636,74 @@ async def async_main():
         print("\nInterrupted.")
         sys.exit(130)
     except FranklinWHTimeoutError as e:
-        print_error(f"⚠ API timeout after {e.timeout_s}s — check your network connection and try again.")
+        readback = _write_readback(args)
+        if readback:
+            print_error(
+                f"⚠ No answer within {e.timeout_s}s. This command changes the "
+                "aGate, and the change may already have been applied. "
+                "Don't re-run it yet."
+            )
+            print_error(f"  Check first: {readback}")
+        else:
+            print_error(f"⚠ API timeout after {e.timeout_s}s — check your network connection and try again.")
         print_error(f"  URL: {e.url}")
         if args.verbose >= 2:
             import traceback
             traceback.print_exc()
-        sys.exit(1)
+        sys.exit(EXIT_OUTCOME_UNKNOWN if readback else 1)
     except Exception as e:
         print_error(f"Command failed: {e}")
         if args.verbose >= 2:
             import traceback
             traceback.print_exc()
         sys.exit(1)
+
+
+# Exit code for a write whose outcome is unknown: the request got no answer,
+# and the change may or may not have been applied. `network` uses 2-4.
+EXIT_OUTCOME_UNKNOWN = 5
+
+# Commands that never write, whatever their flags.
+_READ_ONLY_COMMANDS = {
+    "status", "st", "discover", "disc", "energy", "metrics", "monitor", "mon",
+    "accessories", "acc", "diag", "diagnostic", "bms", "battery",
+    "support", "snapshot", "schema",
+}
+
+
+def _write_readback(args):
+    """Return the read-back hint if this invocation may write, else None.
+
+    DEF-CLI-WRITE-TIMEOUT-SAYS-RETRY: a write that times out can still have
+    been applied (docs/troubleshooting/2026-12-03_sendmqtt_504.md), so the
+    user must check before re-running it. Anything not known to be read-only
+    is treated as a possible write.
+    """
+    cmd = getattr(args, "command", None)
+    if cmd in _READ_ONLY_COMMANDS:
+        return None
+    g = lambda name: getattr(args, name, None)
+    if cmd == "mode":
+        return "franklinwh-cli mode --json" if g("set_mode") else None
+    if cmd == "tou":
+        writes = (g("set_mode"), g("schedule_file"), g("multi_season_file"),
+                  g("tou_restore"), g("rates_file"))
+        return "franklinwh-cli tou" if any(writes) else None
+    if cmd in ("sc", "smart-circuits"):
+        writes = (g("on"), g("off"), g("set_schedule"), g("cutoff"),
+                  g("disable_cutoff"), g("load_limit"))
+        return "franklinwh-cli sc" if any(w is not None for w in writes) else None
+    if cmd in ("gen", "generator"):
+        return "franklinwh-cli gen" if g("schedule") else None
+    if cmd in ("network", "net"):
+        if g("network_action") == "set-wifi":
+            return "franklinwh-cli network   (allow 3-5 min for the aGate to switch)"
+        return None
+    if cmd == "fetch":
+        return None if str(g("http_method")).upper() == "GET" else \
+            "the matching read for that endpoint"
+    # raw, and anything added later without being classified here.
+    return "the matching read for what you ran"
 
 
 def main():

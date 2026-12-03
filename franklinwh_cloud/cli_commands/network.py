@@ -299,8 +299,11 @@ def _render_switch(result):
 
     ack = result.get("write_ack") or {}
     print_section("📡", "Write")
-    print_kv("cmdType 338", f"result={ack.get('result')} reason={ack.get('reason')}")
-    print_warning("Accepted by the aGate. That is not the same as connected.")
+    if ack.get("state") == "unknown":
+        print_warning(f"No answer within 30 s: {ack.get('reason')}. Not retried.")
+    else:
+        print_kv("cmdType 338", f"result={ack.get('result')} reason={ack.get('reason')}")
+        print_warning("Accepted by the aGate. That is not the same as connected.")
 
     v = result["verification"]
     print_section("🔎", "Verification")
