@@ -132,7 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub_mode.add_argument("--set", dest="set_mode", metavar="MODE",
                           help="Set mode (tou, self_consumption, emergency_backup, sed, or 1/2/3/7; sed = Smart Energy Dispatch, enrolled gateways only)")
     sub_mode.add_argument("--soc", type=int, metavar="PCT",
-                          help="Set SOC percentage (used with --set)")
+                          help="Reserve SoC percentage: with --set, applied while switching; with --for, changes that mode's reserve only")
+    sub_mode.add_argument("--for", dest="reserve_for", metavar="MODE",
+                          help="With --soc: change only this mode's reserve, without switching (tou, self, sed, ...)")
     sub_mode.add_argument("--duration", type=int, metavar="MINS",
                           help="Duration in minutes for Emergency Backup mode (0 for indefinite, min 30)")
     sub_mode.add_argument("--resume-mode", dest="resume_mode", metavar="MODE",
@@ -490,10 +492,13 @@ async def async_main():
 
             case "mode":
                 from franklinwh_cloud.cli_commands import mode
-                await mode.run(client, json_output=args.json,
-                               set_mode=args.set_mode, soc=args.soc,
-                               duration=getattr(args, 'duration', None),
-                               resume_mode=getattr(args, 'resume_mode', None))
+                code = await mode.run(client, json_output=args.json,
+                                      set_mode=args.set_mode, soc=args.soc,
+                                      duration=getattr(args, 'duration', None),
+                                      resume_mode=getattr(args, 'resume_mode', None),
+                                      reserve_for=getattr(args, 'reserve_for', None))
+                if code:
+                    sys.exit(code)
 
             case "tou":
                 from franklinwh_cloud.cli_commands import tou
@@ -684,7 +689,7 @@ def _write_readback(args):
         return None
     g = lambda name: getattr(args, name, None)
     if cmd == "mode":
-        return "franklinwh-cli mode --json" if g("set_mode") else None
+        return "franklinwh-cli mode --json" if g("set_mode") or g("reserve_for") else None
     if cmd == "tou":
         writes = (g("set_mode"), g("schedule_file"), g("multi_season_file"),
                   g("tou_restore"), g("rates_file"))

@@ -7,9 +7,95 @@ from franklinwh_cloud.cli_output import (
 from franklinwh_cloud.const import OPERATING_MODES, MODE_MAP
 
 
+_MODE_ALIASES = {
+    1: ("1", "time_of_use", "timeofuse", "tou"),
+    2: ("2", "self_consumption", "selfconsumption", "self"),
+    3: ("3", "emergency_backup", "emergencybackup", "emergency", "backup"),
+    7: ("7", "smart_energy_dispatch", "smartenergydispatch", "smart_dispatch", "sed",
+        "energy_optimiser", "energy_optimizer"),
+}
+
+
+def _parse_mode(text: str) -> int | None:
+    """Map a mode name or number to its cloud workMode, or None."""
+    key = text.lower().replace('-', '_').replace(' ', '_')
+    for work_mode, aliases in _MODE_ALIASES.items():
+        if key in aliases:
+            return work_mode
+    return None
+
+
+async def _set_reserve(client, soc: int, mode_text: str, json_output: bool):
+    """Change one mode's reserve SoC without switching modes.
+
+    Sends the request the app sent to set the Smart Energy Dispatch reserve
+    (``tou/updateSocV2 …&workMode=7&electricityType=1&soc=13``, 1 capture,
+    app 2.26.1, 2026-12-03), then reads the mode list back. Per AP-14 the
+    ack is not the confirmation; the read-back is.
+    """
+    from franklinwh_cloud.cli_output import print_error, print_success
+
+    work_mode = _parse_mode(mode_text)
+    if work_mode is None:
+        print_warning(f"Unknown mode: {mode_text}")
+        print("  Modes: tou (1), self_consumption (2), emergency_backup (3), sed (7, if enrolled)")
+        return 1
+    if not 0 <= soc <= 100:
+        print_error(f"--soc must be 0-100, got {soc}")
+        return 1
+
+    entries = await client.get_mode_info(work_mode)
+    if not entries:
+        hint = " It appears only after the in-app invitation is accepted." if work_mode == 7 else ""
+        print_error(f"This gateway has no workMode {work_mode} entry.{hint} Nothing was sent.")
+        return 1
+    entry = entries[0]
+    name = (entry.get("name") or str(work_mode)).strip()
+    if entry.get("editSocFlag") is False:
+        print_error(f"The {name} reserve is not editable (editSocFlag false). Nothing was sent.")
+        return 1
+    lo, hi = entry.get("minSoc"), entry.get("maxSoc")
+    if lo is not None and hi is not None and not lo <= soc <= hi:
+        print_error(f"{name} reserve must be {lo:g}-{hi:g}%, got {soc}. Nothing was sent.")
+        return 1
+
+    print(f"Setting {name} reserve to {soc}% (mode is not switched)...")
+    ack = await client.update_soc(
+        requestedSOC=soc, workMode=work_mode,
+        electricityType=entry.get("electricityType") or 1,
+    )
+    after = (await client.get_mode_info(work_mode) or [{}])[0].get("soc")
+    confirmed = after is not None and float(after) == float(soc)
+
+    if json_output:
+        print_json_output({"workMode": work_mode, "name": name, "requested": soc,
+                           "before": entry.get("soc"), "after": after,
+                           "confirmed": confirmed, "ack": ack})
+    elif confirmed:
+        print_success(f"{name} reserve is now {after:g}% (read back)")
+    else:
+        print_warning(f"Accepted, but the read-back shows {after}%, not {soc}%. "
+                      "Check again shortly with: franklinwh-cli mode --json")
+    return 0 if confirmed else 1
+
+
 async def run(client, *, json_output: bool = False, set_mode: str | None = None,
-              soc: int | None = None, duration: int | None = None, resume_mode: str | None = None):
+              soc: int | None = None, duration: int | None = None, resume_mode: str | None = None,
+              reserve_for: str | None = None):
     """Execute the mode command."""
+
+    if reserve_for and not set_mode:
+        if soc is None:
+            print_warning("--for needs --soc PCT (the reserve to set).")
+            return 1
+        return await _set_reserve(client, soc, reserve_for, json_output)
+    if reserve_for and set_mode:
+        print_warning("Use --for without --set: --set switches mode, --for only changes a reserve.")
+        return 1
+    if soc is not None and not set_mode:
+        print_warning("--soc needs --set MODE (switch and set the reserve) or "
+                      "--for MODE (set the reserve only). Nothing was sent.")
+        return 1
 
     if set_mode:
         # Setting a mode
