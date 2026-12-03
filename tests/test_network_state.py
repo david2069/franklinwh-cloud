@@ -444,8 +444,8 @@ class TestScanRanked:
 
         assert len(res["networks"]) == 6
         assert client._mqtt_send.call_count == 3
-        # Warnings are now either the dedup note or the 2.4 GHz band caveat,
-        # which is emitted on every non-empty scan (Installation Guide p.59).
+        # Warnings are now either the dedup note or the 2.4/5 GHz band caveat,
+        # which is emitted on every non-empty scan.
         assert all("collapsed" in w or "2.4 GHz" in w for w in res["warnings"])
 
     @pytest.mark.asyncio
@@ -458,15 +458,17 @@ class TestScanRanked:
 
 
 class TestScanBandCaveat:
-    """The aGate joins 2.4 GHz only, but scans both bands.
+    """The scan covers both bands; 5 GHz join support is disputed.
 
     FranklinWH System Installation Guide p.59, Method 2: "The aGate supports
-    only 2.4Ghz Wi-Fi connection to the family router." cmdType 335 returns no
-    band field, so a 5 GHz-only SSID cannot be filtered out — it is returned at
-    full signal, is writable, and simply never associates. Afterwards it is
-    indistinguishable from a wrong password, because neither surfaces an error.
+    only 2.4Ghz Wi-Fi connection to the family router." The AU support page
+    "Connecting your FranklinWH system to the internet" lists 2.4 and 5 GHz.
+    cmdType 335 returns no band field, so a 5 GHz-only SSID cannot be filtered
+    out. If 5 GHz is unsupported, it is returned at full signal, is writable,
+    and never associates — indistinguishable afterwards from a wrong password.
 
-    The scan cannot prevent this, so it must at least say so.
+    The scan cannot settle or prevent this, so it must say so without
+    picking a side.
     """
 
     async def test_scan_warns_about_the_band_limit(self):
@@ -476,6 +478,16 @@ class TestScanBandCaveat:
         band = [w for w in res["warnings"] if "2.4 GHz" in w]
         assert band, "every scan must carry the band caveat"
         assert "cannot be filtered" in band[0]
+
+    async def test_band_caveat_states_the_conflict_not_a_fact(self):
+        """The vendor's documents disagree; the warning must not pick a side."""
+        client = _client_with_scan(MOCK_335_COMPLETE)
+        res = await client.scan_wifi_networks_ranked(delay_s=0)
+
+        band = [w for w in res["warnings"] if "2.4 GHz" in w][0]
+        assert "conflict" in band
+        assert "5 GHz" in band
+        assert "joins 2.4 GHz networks only" not in band
 
     async def test_no_band_warning_when_nothing_was_found(self):
         """Nothing to mislead the reader about."""

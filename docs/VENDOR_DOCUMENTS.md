@@ -18,6 +18,9 @@ below), so "the manual says" is not a durable citation on its own.
 | `COMM-2.8.0` | FranklinWH Commissioning Guide (MAC 1 & aPower 2 & aPower S) | — | **Dec 30, 2025** | 82 |
 | `DS-AGATE-AU-V1.7` | System Datasheet aGate X-01-AU & aPower X-02-AU | **V1.7** | **2026-05-30** | 2 |
 | `AHUB-V1.0` | aHub Installation and Operations Manual | **V1.0** (initial release) | **2026-01-22** | 37 |
+| `4GDP-1.1.01` | FranklinWH 4G Data Plan Operating Manual | **v1.1.01** | **2023-03-22** | — |
+| `WEB-AU-CONNECT` | AU support page *Connecting your FranklinWH system to the internet* (web) | undated | per the owner, FranklinWH's latest website update (checked 2026-12-04) | — |
+| `WEB-AU-FAQ-NOGRID` | AU FAQ *What if the app's main page shows no grid connection?* (web) | undated | — | — |
 | `FWH-SUPPORT-SC` | franklinwh.com — Support → Overview → Smart Circuits | — | retrieved 2026-09-18 | web |
 | `SPAN-APPNOTE-FWH` | SPAN Tech Portal — *App Note: Integration with FranklinWH* | — | retrieved 2026-09-18 | — |
 | `DS-SC-AU` | Smart Circuits Module Datasheet (AU & NZ) | — | **2026-03-25** | 2 |
@@ -48,7 +51,8 @@ answer — which is how `DEF-ETH-PORT-IDENTITY-UNCONFIRMED` arose.
 | AU/NZ supply is `230/240 VAC L/N/PE`, 50 Hz | `DS-AGATE-AU-V1.7` |
 | AU/NZ Smart Circuits: two circuits per aGate | `DS-AGATE-AU-V1.7` |
 | aGate X-01-AU = `AGT-R1V1-AU`; aPower X-02-AU = `APR-05K15V1-AU` | `DS-AGATE-AU-V1.7` |
-| aGate joins 2.4 GHz Wi-Fi only | `INST-1.2.07` p.59 |
+| aGate joins 2.4 GHz Wi-Fi only | `INST-1.2.07` p.59; `4GDP-1.1.01` (Method 2); `WEB-AU-FAQ-NOGRID` — **contradicted by** `WEB-AU-CONNECT` (Supported Standards: 2.4 GHz and 5 GHz). Unresolved; no 5 GHz join observed. The two web sources and `4GDP-1.1.01` are relayed from the direct-connect-api session (its issues #78/#81), not read in this repo |
+| Wi-Fi: captive portals and Enterprise security not supported | `WEB-AU-CONNECT` (relayed, as above) |
 | Household cable to Eth1 | `INST-1.2.07` p.62 |
 | 4G is backup only | `INST-1.2.07` p.59 |
 | aGate AP is `AP_<last 9 of SN>`, password `<last 12 of SN>` | `INST-1.2.07` p.59, `COMM-AU-2.15.0` p.11 |

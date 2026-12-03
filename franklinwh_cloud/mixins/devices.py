@@ -1584,11 +1584,15 @@ class DevicesMixin:
 
         Warning
         -------
-        **The aGate can only join 2.4 GHz networks** (FranklinWH System
-        Installation Guide p.59, Method 2), but the scan discovers both bands
-        and reports no band field. So a 5 GHz-only SSID can be returned here at
-        full signal, written by :meth:`switch_to_wifi`, accepted by the gateway
-        — and never associate. It is indistinguishable in advance from a
+        **FranklinWH's documents conflict on whether the aGate can join 5 GHz.**
+        The System Installation Guide (``INST-1.2.07`` p.59, Method 2) and the
+        4G Data Plan Operating Manual say 2.4 GHz only; the AU support page
+        *Connecting your FranklinWH system to the internet* lists 2.4 and 5 GHz
+        (see ``docs/VENDOR_DOCUMENTS.md``). No 5 GHz join has been observed.
+        The scan discovers both bands and reports no band field. If 5 GHz is
+        unsupported, a 5 GHz-only SSID can be returned here at full signal,
+        written by :meth:`switch_to_wifi`, accepted by the gateway — and never
+        associate. It is indistinguishable in advance from a
         correct network, and indistinguishable afterwards from a wrong
         password, because neither surfaces an error. A ``warnings`` entry says
         so on every scan.
@@ -1657,12 +1661,15 @@ class DevicesMixin:
         networks.sort(key=lambda n: (-n["signal_pct"], n["ssid"]))
 
         if networks:
-            # Cannot be filtered: cmdType 335 returns no band field, so a
-            # 5 GHz-only SSID is indistinguishable from a joinable one here.
+            # Cannot be filtered: cmdType 335 returns no band field. Whether a
+            # 5 GHz-only SSID can be joined at all is disputed by the vendor's
+            # own documents (docs/VENDOR_DOCUMENTS.md), so say so, don't pick.
             warnings_out.append(
-                "The aGate joins 2.4 GHz networks only (Installation Guide "
-                "p.59). The scan reports no band, so a 5 GHz-only SSID cannot "
-                "be filtered out and will fail to associate if selected."
+                "FranklinWH documents conflict on 5 GHz: the Installation "
+                "Guide (p.59) says the aGate joins 2.4 GHz only; the AU support "
+                "page lists 2.4 and 5 GHz. The scan reports no band, so a "
+                "5 GHz-only SSID cannot be filtered out. If joining fails, "
+                "try a 2.4 GHz network."
             )
 
         return {
