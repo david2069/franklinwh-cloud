@@ -2520,6 +2520,47 @@ class TouMixin:
         data = await self._get(url, params=params)
         return data.get("result", data)
 
+    async def get_ai_dispatch_summary(self):
+        """Get the Smart Energy Dispatch (AI dispatch) summary for the gateway.
+
+        The app (2.26.1, AU) shows this mode as "Energy Optimiser". The
+        response is returned raw; no field is interpreted here.
+
+        CONFIRMED: endpoint and top-level keys from 1 capture (app 2.26.1,
+        2026-12-03): ``savingsAmount``, ``savingsAmountByPeriod``, ``battery``
+        (``soc``, ``status``, ``reservedSoc``), ``aiDispatchEffectiveTime``,
+        ``deviceTime``, ``mergedArrays`` (``solar``, ``load``, ``battery``,
+        ``soc``, ``grid``, ``ev``, ``smartLoad``), ``electricityRate``,
+        ``tariffName``, ``fromCache``.
+
+        INFERRED (1 sample): each ``mergedArrays`` series has 288 slots, one
+        per 5 minutes of the local day. Slots before ``deviceTime`` are
+        measured, the slot at it is ``null``, and later slots are a forecast
+        in hourly blocks. Disproved by a capture whose series length or
+        ``null`` position doesn't line up with ``deviceTime``.
+
+        INFERRED (1 sample, plus the app's "Today's Plan" chart, which draws
+        these series solid up to now and dashed after it): battery negative
+        = charging, grid positive = importing. In the chart the SoC rises
+        while the battery series is below zero. The app labels the
+        ``battery`` series "aPowers".
+
+        ASSUMED (owner report, not captured): the forecast is generated only
+        when the tariff has rates for every period, so a summary without a
+        plan points to missing ``electricityRate`` entries rather than to
+        the mode being off. Settled by a capture from a gateway whose tariff
+        leaves a period without a rate.
+
+        Returns
+        -------
+        dict
+            The ``result`` object, or the whole response if it has none.
+        """
+        url = self.url_base + "hes-gateway/terminal/aiDispatch/getAiDispatchSummary"
+        params = {"gatewayId": self.gateway}
+        data = await self._get(url, params=params)
+        return data.get("result", data)
+
     async def check_vpp_eligibility(self):
         """Check if the user is eligible for VPP programs.
 

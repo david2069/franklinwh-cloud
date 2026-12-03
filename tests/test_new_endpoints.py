@@ -163,6 +163,26 @@ async def test_get_ai_offline_disable_flag(mock_get, mock_client):
     )
 
 @pytest.mark.asyncio
+@patch.object(Client, '_get', return_value={
+    "code": 200,
+    "result": {
+        "savingsAmount": {"amount": 2.19, "currencySymbol": "$"},
+        "battery": {"soc": 82.0, "status": 2, "reservedSoc": 13.0},
+        "mergedArrays": {"soc": [4.947, None, 69.661], "ev": None},
+        "fromCache": False,
+    },
+    "success": True,
+})
+async def test_get_ai_dispatch_summary(mock_get, mock_client):
+    res = await mock_client.get_ai_dispatch_summary()
+    assert res["battery"]["reservedSoc"] == 13.0
+    assert res["mergedArrays"]["soc"][1] is None
+    mock_get.assert_called_once_with(
+        "https://energy.franklinwh.com/hes-gateway/terminal/aiDispatch/getAiDispatchSummary",
+        params={"gatewayId": "10060006AXXXXXXXXX"}
+    )
+
+@pytest.mark.asyncio
 @patch.object(Client, '_get', return_value={"result": {"isVppEligible": True}})
 async def test_check_vpp_eligibility(mock_get, mock_client):
     res = await mock_client.check_vpp_eligibility()
