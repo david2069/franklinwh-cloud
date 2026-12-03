@@ -143,8 +143,8 @@ asyncio.run(main())
 | `.current.home_consumption` (`p_load`) | kW | Home load |
 | `.current.generator_power` (`p_gen`) | kW | Generator power |
 | `.current.soc` | % | Battery state of charge |
-| `.current.work_mode` | int | Operating mode (1=TOU, 2=Self, 3=Emergency) |
-| `.current.work_mode_desc` | str | Mode name |
+| `.current.work_mode` | int | Operating mode (1=TOU, 2=Self, 3=Emergency, 7=Smart Energy Dispatch) |
+| `.current.work_mode_desc` | str | Canonical mode name from `CANONICAL_MODE_NAMES` (static, no API call; 7 = "Smart Energy Dispatch") |
 | `.current.run_status` | int | Run status code |
 | `.current.run_status_desc` | str | Run status name |
 | `.current.grid_status` | `GridStatus` | NORMAL / DOWN / OFF |
@@ -167,15 +167,18 @@ asyncio.run(main())
 |--------|-----------|---------|-------------|
 | `set_mode(...)` | See below | `bool` | Switch operating mode |
 | `get_mode(requestedMode=None)` | `requestedMode: int` optional (1/2/3) | `dict` | Current or requested mode details incl. `soc`, `minSoc`, `maxSoc` |
-| `update_soc(requestedSOC, workMode, electricityType)` | `requestedSOC: int` %, `workMode: int`, `electricityType: int` (default 1) | `dict` | Update backup reserve SoC setpoint |
+| `update_soc(requestedSOC, workMode, electricityType)` | `requestedSOC: int` %, `workMode: int`, `electricityType: int` (default 1) | `dict` | Update one mode's reserve SoC without switching. `workMode=7` sets the Smart Energy Dispatch reserve (confirmed live). CLI: `mode --soc N --for MODE` |
 | `get_mode_info(requested_work_mode=1)` | `requested_work_mode: int` (1/2/3) | `list[dict]` | Raw TOU list entry for specified mode |
 | `get_all_mode_soc()` | — | `list[dict]` | Reserve SoC for all modes: `workMode`, `name`, `soc`, `minSoc`, `maxSoc`, `editSocFlag`, `active` |
+| `get_available_modes()` | — | `list[dict]` | The modes in the gateway's own list (7 only where enrolled): `workMode`, `canonicalName` (static, compare against this), `name` (gateway's, display only), `soc`, `minSoc`, `maxSoc`, `editSocFlag`, `active`; mode 7 adds `sdCanEnable`, `sdDisableReason`, `sdLearningDay`. Not for polling paths |
+| `get_smart_energy_dispatch_status(modes=None)` | `modes`: optional `get_available_modes()` result | `dict` | `enrolled`, `can_enable`, `disable_reason`, `learning_day`, `active`, `reserve_soc`. `enrolled` = a workMode 7 entry exists |
+| `get_operating_mode_name(work_mode)` | `work_mode: int` | `str` | Canonical name, static, no API call |
 
 ### `set_mode()` arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `requestedOperatingMode` | `int` or `str` | ✅ | `1`=TOU, `2`=Self-Consumption, `3`=Emergency Backup. Also accepts `tou_battery_import`, `tou_battery_export`, `tou_custom`, `tou_json` |
+| `requestedOperatingMode` | `int` or `str` | ✅ | `1`=TOU, `2`=Self-Consumption, `3`=Emergency Backup, `7`=Smart Energy Dispatch (also `"sed"`, `"smart_energy_dispatch"`, `"energy_optimiser"`; enrolled gateways only, refused without writing otherwise). Also accepts `tou_battery_import`, `tou_battery_export`, `tou_custom`, `tou_json` |
 | `requestedSOC` | `int`, `str`, or `None` | TOU/Self only | Reserve SoC % (0–100). Accepts `"20"`, `20`, `"20%"`, `None` |
 | `reqbackupForeverFlag` | `int` | Emergency only | `1`=Indefinite, `2`=Fixed duration |
 | `reqnextWorkMode` | `int` | Emergency only | Next mode after backup: `1`=TOU, `2`=Self |
@@ -227,7 +230,9 @@ These endpoints support the template-based tariff setup workflow used by the Fra
 | `get_ai_offline_disable_flag()` | GET | — | `dict` | Get AI offline disable flag |
 | `check_vpp_eligibility()` | GET | — | `dict` | Check user VPP eligibility |
 | `query_compliance_capacity()` | GET | — | `dict` | Query compliance cycling capacity (JA12) |
-| `notify_ai_cache()` | POST | — | `dict` | Notify AI dispatch to warm cache |
+| `notify_ai_cache()` | POST | — | `dict` | Notify AI dispatch to warm cache. `set_mode(7)` calls it first, best effort |
+| `get_ai_dispatch_summary()` | GET | — | `dict` | Smart Energy Dispatch summary: savings, battery, 288 five-minute series (measured, then forecast), rates |
+| `get_ai_dispatch_explanation(date=None)` | POST | `date: str` optional | `dict` | The "Today's Plan" text: headline, `dispatchActions`, `estimatedSaving` (may be absent). Separate `api-smart` service |
 | `get_nps_show_tip()` | POST | — | `dict` | Get Net Promoter Score dialog tips |
 | `whether_popup(popup_type)` | GET | `popup_type: int` | `dict` | Check if feedback popup should be shown |
 

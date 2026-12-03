@@ -24,7 +24,7 @@ A Python client library for interacting with FranklinWH energy storage systems v
 
 - **Authentication**: Automatic token management and refresh, homeowner + installer account types
 - **Real-time Data**: Battery status, solar production, grid usage, home loads
-- **Mode Control**: Switch between operating modes (Time-of-Use, Self-Consumption, Emergency Backup)
+- **Mode Control**: Switch between operating modes (Time-of-Use, Self-Consumption, Emergency Backup, and Smart Energy Dispatch on enrolled gateways), and set each mode's reserve SoC. `get_available_modes()` lists what a gateway actually offers
 - **TOU Schedules**: Manage Time-of-Use scheduling with multi-season, weekday/weekend support
 - **Energy History**: Day, week, month, year, year-to-date and lifetime kWh, plus 5-minute power, exported as a table, JSON or CSV, with a field dictionary describing every column ([guide](docs/cli-energy.md))
 - **Device Info**: Gateway details, network status, device inventory, BMS cell-level data
@@ -177,6 +177,8 @@ franklinwh-cli discover --json   # Full JSON export
 # Operating mode
 franklinwh-cli mode
 franklinwh-cli mode --set tou --soc 20
+franklinwh-cli mode --set sed            # Smart Energy Dispatch (enrolled gateways)
+franklinwh-cli mode --soc 15 --for sed   # change one mode's reserve without switching
 
 # TOU schedule inspection
 franklinwh-cli tou --dispatch
@@ -208,6 +210,12 @@ franklinwh-cli monitor --json       # JSON stream per interval
 franklinwh-cli status --json    # JSON output
 franklinwh-cli status --no-color  # disable ANSI colours
 ```
+
+**Exit codes:** `0` success · `1` error, including a timed-out read · `5`
+**outcome unknown**: a command that changes the aGate got no answer within 30 s,
+and the change may already have been applied. Check with the read the message
+names (e.g. `mode --json`) before re-running it. `network` also uses `2`
+preflight refused, `3` verify timeout and `4` gateway offline.
 
 **Debug & tracing:**
 ```bash
@@ -354,7 +362,8 @@ cat tests/results/test_history.log
 |--------|-------------|
 | **Discovery** | `discover(tier=1)` → `DeviceSnapshot` — site, aGate, batteries, flags, accessories, warranty |
 | **Stats** | `get_stats()`, `get_runtime_data()`, `get_power_by_day(date)`, `get_power_details(type, date)` |
-| **Modes** | `get_mode()`, `set_mode(mode, soc)`, `get_mode_info()` |
+| **Modes** | `get_mode()`, `set_mode(mode, soc)`, `get_mode_info()`, `update_soc(soc, workMode)`, `get_available_modes()`, `get_smart_energy_dispatch_status()` |
+| **Smart Energy Dispatch** | `get_ai_dispatch_summary()`, `get_ai_dispatch_explanation(date)` |
 | **TOU** | `get_tou_info(type)`, `set_tou(schedule)`, `get_gateway_tou_list()`, `get_tou_dispatch_detail()` |
 | **Tariff** | `get_utility_companies()`, `get_tariff_list()`, `get_tariff_detail()`, `apply_tariff_template()` |
 | **Storm** | `get_weather()`, `get_storm_settings()`, `get_storm_list()` |
