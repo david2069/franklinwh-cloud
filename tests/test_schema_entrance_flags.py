@@ -28,7 +28,8 @@ def _client(entrance=ENTRANCE):
     c.get_network_state = AsyncMock(side_effect=RuntimeError("offline"))
     c.get_generator_info = AsyncMock(side_effect=RuntimeError("offline"))
     c.get_smart_circuits_info = AsyncMock(side_effect=RuntimeError("offline"))
-    c.get_entrance_info = AsyncMock(return_value={"result": entrance})
+    # Real shape: get_entrance_info() returns the unwrapped result dict.
+    c.get_entrance_info = AsyncMock(return_value=entrance)
     c.query_compliance_capacity = AsyncMock(return_value={"isJoin": 0})
     return c
 
@@ -103,6 +104,24 @@ def test_terminal_section_states_available_not_enrolled(capsys):
     assert "AVAILABLE to this gateway, not that it joined" in text
     for k in KEYS:
         assert k in text
+
+
+def test_live_values_render_in_terminal(capsys):
+    """Regression: a double unwrap left every live value as '—'."""
+    asyncio.run(schema.run(_client(), show_live=True, filter_group="entrance"))
+    text = capsys.readouterr().out
+    pcs = next(l for l in text.splitlines() if l.strip().startswith("pcsEntrance"))
+    assert "get_entrance_info     0/1      1" in pcs
+
+
+def test_library_returns_the_unwrapped_result():
+    """Pin the contract the schema code relies on."""
+    from unittest.mock import patch
+    from franklinwh_cloud.client import Client
+    c = Client.__new__(Client)
+    c.url_base = "https://energy.franklinwh.com/"
+    with patch.object(Client, "_get", AsyncMock(return_value={"code": 200, "result": ENTRANCE})):
+        assert asyncio.run(c.get_entrance_info()) == ENTRANCE
 
 
 def test_entrance_fetch_failure_does_not_break_schema(capsys):

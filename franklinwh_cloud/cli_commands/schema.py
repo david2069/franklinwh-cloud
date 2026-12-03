@@ -577,8 +577,11 @@ async def run(client, json_output: bool = False, show_live: bool = False,
     live_entrance = None
     if show_live:
         try:
+            # get_entrance_info() already returns the unwrapped `result`
+            # (mixins/account.py). Unwrapping again yielded {} and left every
+            # value blank, and made the JA12 gate below unreachable.
             entrance = await client.get_entrance_info()
-            live_entrance = (entrance.get("result") or {}) if isinstance(entrance, dict) else {}
+            live_entrance = entrance if isinstance(entrance, dict) else {}
         except Exception as e:
             if not json_output:
                 print(f"⚠ Could not fetch entrance flags: {e}")
