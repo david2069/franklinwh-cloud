@@ -2520,6 +2520,36 @@ class TouMixin:
         data = await self._get(url, params=params)
         return data.get("result", data)
 
+    async def get_ai_dispatch_summary(self):
+        """Get the Smart Energy Dispatch (AI dispatch) summary for the gateway.
+
+        The app (2.26.1, AU) shows this mode as "Energy Optimiser". The
+        response is returned raw; no field is interpreted here.
+
+        CONFIRMED: endpoint and top-level keys from 1 capture (app 2.26.1,
+        2026-12-03): ``savingsAmount``, ``savingsAmountByPeriod``, ``battery``
+        (``soc``, ``status``, ``reservedSoc``), ``aiDispatchEffectiveTime``,
+        ``deviceTime``, ``mergedArrays`` (``solar``, ``load``, ``battery``,
+        ``soc``, ``grid``, ``ev``, ``smartLoad``), ``electricityRate``,
+        ``tariffName``, ``fromCache``.
+
+        INFERRED (1 sample): each ``mergedArrays`` series has 288 slots, one
+        per 5 minutes of the local day. Slots before ``deviceTime`` are
+        measured, the slot at it is ``null``, and later slots are a forecast
+        in hourly blocks. Battery negative = charging, grid positive =
+        importing. Disproved by a capture whose series length or ``null``
+        position doesn't line up with ``deviceTime``.
+
+        Returns
+        -------
+        dict
+            The ``result`` object, or the whole response if it has none.
+        """
+        url = self.url_base + "hes-gateway/terminal/aiDispatch/getAiDispatchSummary"
+        params = {"gatewayId": self.gateway}
+        data = await self._get(url, params=params)
+        return data.get("result", data)
+
     async def check_vpp_eligibility(self):
         """Check if the user is eligible for VPP programs.
 

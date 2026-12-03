@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **`get_ai_dispatch_summary()`** — reads `aiDispatch/getAiDispatchSummary`, the Smart Energy Dispatch ("Energy Optimiser" in the app) summary: savings, battery SoC and reserve, the day's 5-minute solar/load/battery/SoC/grid series with the cloud's forecast for the rest of the day, and the buy/sell rates. The response is returned raw. Seen once, from app 2.26.1 (2026-12-03), so the docstring marks the series layout INFERRED. Test: `tests/test_new_endpoints.py::test_get_ai_dispatch_summary`.
+
 ### Fixed
 - **Login follows `url_base` (#39)** — `PasswordAuth` always logged in at `energy.franklinwh.com`, so `Client(..., url_base=...)` pointed at another server (such as the cloud emulator) still sent the account and password hash to the real cloud, and so did the re-login after a 401/10009. `PasswordAuth` (and `login`/`_login`) now take `url_base`, and a `Client` with a non-default `url_base` passes it to its fetcher before logging in. A default `Client` leaves a fetcher's own `url_base` alone.
 - **`get_accessories(option=1)`** — now sends `gatewayId` and `lang` with `common/getAccessoryList`, as the official app does (217 calls in the owner's HTTP Toolkit captures). Before, it sent no gateway, so on an account with more than one aGate the list might not be the client's gateway (INFERRED; not seen on a multi-gateway account).
