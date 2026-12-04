@@ -48,7 +48,7 @@ class PowerMixin:
 
         https://www.franklinwh.com/support/overview/grid-charge--export/
         """
-        url = self.url_base + f"hes-gateway/terminal/tou/getPowerControlSetting?gatewayId={self.gateway}&lang=EN_US"
+        url = self.url_base + f"hes-gateway/terminal/tou/getPowerControlSetting?gatewayId={self.gateway}"
         data = await self._get(url, None)
         return data
 
