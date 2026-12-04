@@ -78,6 +78,16 @@ naming 7; no change for gateways without 7.
 
 ## Phase 2: CLI (PR B)
 
+> **Status (2026-12-04):** implemented on `feat/dynamic-modes-cli`. Two
+> differences from the text below, both deliberate:
+> - `--set` messages use `CANONICAL_MODE_NAMES` ("Smart Energy Dispatch"),
+>   not the gateway entry's name. The entry name would need an extra read
+>   before every write, and a dealer name such as "peak" says less.
+> - An unknown mode now exits 1 (it returned 0 after printing the warning).
+>
+> The `support` rows are built by `summarise_operating_modes()`, a pure
+> function, so they're tested without a client.
+
 1. **`support` → Operating Modes**: iterate the gateway's list instead of
    `KNOWN_MODES`. Keep the existing prerequisites for 1 and 2. For 7,
    "available" is `sdCanEnable`, and `sdDisableReason` is shown when it's

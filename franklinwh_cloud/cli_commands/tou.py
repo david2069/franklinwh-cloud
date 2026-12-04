@@ -134,8 +134,8 @@ async def run(client, *, json_output: bool = False, show_dispatch: bool = False,
         if der:
             print_kv("DER Schedule", der)
         work_mode = template.get("workMode", 0)
-        mode_names = {1: "Time-Of-Use", 2: "Self Consumption", 3: "Emergency Backup"}
-        print_kv("Work Mode", mode_names.get(work_mode, f"Unknown ({work_mode})"))
+        from franklinwh_cloud.const import CANONICAL_MODE_NAMES
+        print_kv("Work Mode", CANONICAL_MODE_NAMES.get(work_mode, f"Unknown ({work_mode})"))
 
         nem_type = dispatch_result.get("nemType", 0)
         nem_names = {0: "NEM 2.0", 1: "NEM 3.0 (Net Billing)", 2: "No NEM"}

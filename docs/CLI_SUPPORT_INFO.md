@@ -211,6 +211,36 @@ Source: `get_programme_info()` + `vppSocVo` / `todayVppVo` from `get_tou_dispatc
 
 ---
 
+### ⚙️ Operating Modes
+
+Source: `get_gateway_tou_list()`, the gateway's own mode list (`FEAT-DYNAMIC-MODES`)
+
+Rows follow the gateway's list, so Smart Energy Dispatch (workMode 7)
+appears only on a gateway that has it. Time-of-Use and Self-Consumption keep
+their prerequisites (`tariffSettingFlag`, `solarFlag`). Smart Energy Dispatch
+is available when its `sdCanEnable` isn't false; otherwise `sdDisableReason`
+is shown. A mode from 1–3 that the list lacks is shown as *Not configured*.
+The row name is the gateway's own (stripped); `← active` marks the current
+mode.
+
+```
+⚙️ Operating Modes
+  Smart Energy Dispatch: Enrolled
+  ✅ Smart Energy Dispatch: Available  SoC: 13.0%  (range: 5.0–100.0%)
+  ✅ Time-of-Use: Available  SoC: 20.0%  (range: 5.0–100.0%)
+  ✅ Self-Consumption: Available  SoC: 5.0%  (range: 5.0–100.0%)  ← active
+  ✅ Emergency Backup: Available  SoC: 100.0%  (range: 5.0–100.0%)
+```
+
+*Enrolled* means the list has a workMode 7 entry: CONFIRMED on an enrolled
+gateway (4 captures); that a non-enrolled gateway has none is ASSUMED (no
+capture yet). JSON: `operating_modes.smart_energy_dispatch` holds
+`enrolled`, `can_enable`, `disable_reason`, `learning_day`; each row in
+`operating_modes.modes` gains `active`, and the mode-7 row
+`sdCanEnable`, `sdDisableReason`, `sdLearningDay`. Existing keys are unchanged.
+
+---
+
 ### 🏷️ TOU / Grid
 
 Source: `get_gateway_tou_list()`
