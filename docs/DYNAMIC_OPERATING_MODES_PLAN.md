@@ -41,7 +41,7 @@ All from the 2026-12-03 captures (app 2.26.1, one enrolled AU gateway):
 
 | Signal | Samples | Tier |
 |---|---|---|
-| `getGatewayTouListV2` has a `workMode: 7` entry with `sdCanEnable`, `sdDisableReason`, `sdLearningDay`, `sdActiveTimeUtc` | 4/4 | CONFIRMED present when enrolled |
+| `getGatewayTouListV2` has a `workMode: 7` entry with `sdCanEnable`, `sdDisableReason`, `sdLearningDay`, `sdActiveTimeUtc` | 33/33 (one capture session) | CONFIRMED present when enrolled |
 | …and has no such entry when not enrolled | 0 | ASSUMED; needs a non-enrolled capture |
 | `getEntranceInfo` | 53, 22 keys, all constant | CONFIRMED: no Smart Energy Dispatch field (`sdcpFlag` is a US programme, `DEF-SDCP-MEANING-UNSOURCED`) |
 | `checkAiDispatchInvitation` = `false` | 18/18 | INFERRED "no pending invitation"; can't tell accepted from never-invited |

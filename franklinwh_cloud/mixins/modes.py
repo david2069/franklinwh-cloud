@@ -591,7 +591,8 @@ class ModesMixin:
         display only), ``soc``, ``minSoc``, ``maxSoc``, ``editSocFlag`` and
         ``active``. The workMode 7 entry also carries ``sdCanEnable``,
         ``sdDisableReason`` and ``sdLearningDay`` exactly as received
-        (CONFIRMED keys, 4 captures, app 2.26.1, 2026-12-03).
+        (CONFIRMED keys, 33/33 responses in one capture session, app 2.26.1,
+        2026-12-03).
 
         Not called by ``get_stats()`` or any polling path
         (DEF-DYNAMIC-MODE-REVERT).
@@ -627,7 +628,7 @@ class ModesMixin:
         """Report whether this gateway is enrolled in Smart Energy Dispatch.
 
         ``enrolled`` means the gateway's mode list has a workMode 7 entry.
-        CONFIRMED present on an enrolled gateway (4 captures, app 2.26.1,
+        CONFIRMED present on an enrolled gateway (33/33 responses, one capture session, app 2.26.1,
         2026-12-03). ASSUMED absent when the in-app invitation hasn't been
         accepted: no capture from a non-enrolled gateway yet. Settled by one.
 

@@ -45,7 +45,7 @@ neither one decides it.
 
 | Evidence | Tier |
 |---|---|
-| An enrolled gateway's `getGatewayTouListV2` list has a `workMode: 7` entry with `sdCanEnable`, `sdDisableReason`, `sdLearningDay`, `sdActiveTimeUtc` | CONFIRMED (4 captures, app 2.26.1, plus live library reads, 2026-12-04) |
+| An enrolled gateway's `getGatewayTouListV2` list has a `workMode: 7` entry with `sdCanEnable`, `sdDisableReason`, `sdLearningDay`, `sdActiveTimeUtc` | CONFIRMED (33 of 33 mode-list responses in one capture session, app 2.26.1, 2026-12-03; plus live library reads, 2026-12-04) |
 | A gateway that hasn't accepted the invitation has no such entry | ASSUMED: no capture from a non-enrolled gateway yet |
 | `sdCanEnable: false` means it can't be switched on now; `sdDisableReason` says why | ASSUMED: only `true` seen |
 
@@ -84,12 +84,16 @@ accepted write is not a confirmation.
   build a menu won't offer it to gateways that lack it. Use
   `get_available_modes()` instead. `CANONICAL_MODE_NAMES[7]` is
   `"Smart Energy Dispatch"`.
-- Its `oldIndex` (the Modbus mode code in the cloud list) is **3**, the same
-  as Time-of-Use (CONFIRMED, 4 captures). INFERRED: the Modbus mode register
-  alone may not tell the two apart. Nobody has read it while mode 7 ran.
-- Over Direct Connect (local), the same mode reportedly appears with a
-  different id and type. That is unconfirmed here; see the
-  franklinwh-direct-connect-api project.
+- Its `oldIndex` in the cloud list is **3**, the same as Time-of-Use
+  (CONFIRMED, 33/33 responses, one capture session, 2026-12-03). For
+  modes 1–3 it matches the `MODBUS_*` constants; it doesn't identify
+  mode 7, so use `workMode`.
+- **How the cloud reports it while active** (1 sample each, app capture
+  2026-12-03): `currentWorkMode` **7**, `runtimeData.mode` **1088**,
+  `runtimeData.name` "Smart Energy Dispatch". For comparison, Self-Consumption
+  showed `2` / `85232` / "Self-Consumption" and Time-of-Use `1` / `29287` /
+  the tariff name. INFERRED: `runtimeData.mode` is the active mode-list
+  entry's id.
 - The plan the cloud makes is readable with `get_ai_dispatch_summary()`
   (5-minute series) and `get_ai_dispatch_explanation()` (the "Today's Plan"
   text). The explanation's indices cover 288 five-minute slots of the local
