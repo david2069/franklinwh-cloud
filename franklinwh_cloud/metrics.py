@@ -428,6 +428,9 @@ class ClientMetrics:
     total_rate_limits: int = 0
     total_throttle_waits: int = 0
 
+    # sendMqtt reads sent again after no answer (DEF-SENDMQTT-504-NO-RETRY)
+    mqtt_read_retries: int = 0
+
     # Backend version telemetry — populated on login and each token refresh.
     # Contains the softwareVersion the server echoed back in its login response
     # (e.g. "APP2.4.1"). None until the first token refresh completes.
@@ -483,6 +486,10 @@ class ClientMetrics:
         """Record a 429 rate limit response."""
         self.total_rate_limits += 1
 
+    def record_mqtt_read_retry(self) -> None:
+        """Record a sendMqtt read sent again after the cloud gave no answer."""
+        self.mqtt_read_retries += 1
+
     def record_throttle_wait(self) -> None:
         """Record a proactive throttle wait."""
         self.total_throttle_waits += 1
@@ -517,6 +524,7 @@ class ClientMetrics:
             "login_count": self.login_count,
             "total_rate_limits": self.total_rate_limits,
             "total_throttle_waits": self.total_throttle_waits,
+            "mqtt_read_retries": self.mqtt_read_retries,
             # Backend version echoed by the server on login/refresh.
             # None until first token refresh. Used by the canary trap.
             "latest_backend_software_version": self._latest_backend_software_version,

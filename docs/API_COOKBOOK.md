@@ -72,6 +72,22 @@ client = FranklinWHCloud(
 )
 ```
 
+**3. One retry for `sendMqtt` reads that get no answer**
+About 7% of `sendMqtt` calls in one app capture got no answer within 30 s: a
+CloudFront 502/503/504, or a timeout (`docs/troubleshooting/2026-12-03_sendmqtt_504.md`).
+By default the library sends a *read* once more, 3 s later. Writes are never
+re-sent, because a write that got no answer may still have applied. Read it
+back instead.
+
+```python
+client = FranklinWHCloud("YOUR_EMAIL", "YOUR_PASSWORD", mqtt_read_retries=0)  # fail fast
+```
+
+Each retry costs one more `sendMqtt` call and is counted in
+`client.get_metrics()["mqtt_read_retries"]`. A read that fails twice takes
+about 63 s to raise, not 30 s. Pollers that run on their own schedule, such as
+Home Assistant, may prefer `0`.
+
 Always check `client.metrics.snapshot()` to audit your background thread discipline.
 
 ---

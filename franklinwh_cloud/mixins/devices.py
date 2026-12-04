@@ -206,7 +206,7 @@ class DevicesMixin:
             try:
                 payload2 = {"fhpSn": f"{apower_serial_no}", "type": 2}
                 wire2 = self._build_payload(MqttCmd.POWER_AND_RELAYS, payload2)  # cmdType 211
-                raw2 = (await self._mqtt_send(wire2))["result"]["dataArea"]
+                raw2 = (await self._mqtt_send(wire2, read_only=True))["result"]["dataArea"]
                 if raw2:
                     data2 = json.loads(raw2)
                     logger.debug(f"get_bms_info: type2 raw payload: {raw2}")
@@ -222,7 +222,7 @@ class DevicesMixin:
             try:
                 payload3 = {"fhpSn": f"{apower_serial_no}", "type": 3}
                 wire3 = self._build_payload(MqttCmd.POWER_AND_RELAYS, payload3)  # cmdType 211
-                raw3 = (await self._mqtt_send(wire3))["result"]["dataArea"]
+                raw3 = (await self._mqtt_send(wire3, read_only=True))["result"]["dataArea"]
                 if raw3:
                     data3 = json.loads(raw3)
                     logger.debug(f"get_bms_info: type3 raw payload: {raw3}")
@@ -306,7 +306,7 @@ class DevicesMixin:
         payload = {"opt": 0}
         logger.debug(f"get_smart_circuits_info: cmdType: 311 Type 2 on aGate {_mask_serial(self.gateway)}")
         wire_payload = self._build_payload(MqttCmd.SMART_CIRCUIT_INFO, payload)  # cmdType 311
-        data = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        data = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         return json.loads(data)
 
     async def get_smart_circuits(self) -> dict:
@@ -512,7 +512,7 @@ class DevicesMixin:
                 raise BadRequestParsingError(f"Missing requestType value or unknown: {requestType}")
 
         wire_payload = self._build_payload(requestCode, dataArea)
-        data = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        data = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         return _parse_mqtt_json(data, requestCode)
 
     async def get_power_info(self):
@@ -527,7 +527,7 @@ class DevicesMixin:
         """
         dataArea = {"type": 1}
         wire_payload = self._build_payload(MqttCmd.POWER_AND_RELAYS, dataArea)  # cmdType 211
-        data = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        data = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         return json.loads(data)
 
     #: Highest Smart Circuit index the cmdType 353/354 payload could carry.
@@ -564,7 +564,7 @@ class DevicesMixin:
         """
         dataArea = {"opt": 0}
         wire_payload = self._build_payload(MqttCmd.ACCESSORY_LOADS, dataArea)  # cmdType 353
-        data = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        data = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         raw_data = json.loads(data)
         result = {}
 
@@ -1333,7 +1333,7 @@ class DevicesMixin:
         """
         dataArea = {"optType": 0, "paraType": 6}
         wire_payload = self._build_payload(MqttCmd.NETWORK_INTERFACES, dataArea)  # cmdType 317
-        raw = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        raw = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         parsed = _parse_mqtt_json(raw, 317)
 
         # Extract the commSetPara from the nested result — with type safety
@@ -1400,7 +1400,7 @@ class DevicesMixin:
         """
         dataArea = {"opt": 0}
         wire_payload = self._build_payload(MqttCmd.WIFI_CONFIG, dataArea)  # cmdType 337
-        raw = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        raw = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         parsed = _parse_mqtt_json(raw, 337)
 
         return {
@@ -1513,7 +1513,7 @@ class DevicesMixin:
         """
         dataArea = {"opt": 0}
         wire_payload = self._build_payload(MqttCmd.CLOUD_CONNECTIVITY, dataArea)  # cmdType 339
-        raw = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        raw = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         return _parse_mqtt_json(raw, 339)
 
     async def get_network_switches(self):
@@ -1532,7 +1532,7 @@ class DevicesMixin:
         """
         dataArea = {"opt": 0}
         wire_payload = self._build_payload(MqttCmd.NETWORK_SWITCHES, dataArea)  # cmdType 341
-        raw = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
+        raw = (await self._mqtt_send(wire_payload, read_only=True))["result"]["dataArea"]
         return _parse_mqtt_json(raw, 341)
 
     async def scan_wifi_networks_ranked(

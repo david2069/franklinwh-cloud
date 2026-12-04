@@ -126,7 +126,7 @@ def _client_with_reads(raw_317, raw_339, raw_341, sim_status=SIM_ACTIVE,
     client.gateway = GATEWAY
     client._build_payload = MagicMock(return_value={"dummy": True})
 
-    async def _send(payload):
+    async def _send(payload, **_kwargs):
         cmd = client._build_payload.call_args[0][0]
         return {"result": {"dataArea": {317: raw_317, 339: raw_339, 341: raw_341}[int(cmd)]}}
 
