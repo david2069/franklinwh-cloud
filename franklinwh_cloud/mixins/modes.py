@@ -79,15 +79,25 @@ class ModesMixin:
 
         Emergency Backup mode only:
         ~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        reqbackupForeverFlag : int (MANDATORY)
-            1 = Indefinitely (backup until manually changed)
-            2 = Fixed duration (requires reqdurationMinutes)
-        reqnextWorkMode : int (MANDATORY)
-            The next work mode after Emergency Backup ends:
-                1 = Time-Of-Use
-                2 = Self Consumption
-        reqdurationMinutes : int (MANDATORY if reqbackupForeverFlag=2)
-            Duration in minutes for Emergency Backup (30–4320, i.e. 30 min to 3 days)
+        reqbackupForeverFlag : int, optional
+            1 = until changed (the default when omitted).
+            0 = timed; the app used it for 30–60 minutes.
+            2 = timed; the app used it for whole days (1440, 4320).
+            Meanings INFERRED from 13 app captures (2025-08 to 2026-01);
+            whether the server cares which timed flag is used is unknown.
+            Ignored for other modes (the app never sends it for them).
+        reqnextWorkMode : int, optional
+            The mode after a timed backup ends: 1 = Time-Of-Use,
+            2 = Self Consumption (default; the only value seen).
+        reqdurationMinutes : int (required for flags 0 and 2, refused for 1)
+            30–4320. The server refuses under 30 ("Backup timing requires a
+            minimum of 30 minutes.", 1 capture); 4320 is the app's largest
+            sample, so the ceiling is ASSUMED.
+
+        Emergency Backup sends gatewayId, currendId, electricityType,
+        oldIndex, workMode, backupForeverFlag, nextWorkMode and, if timed,
+        durationMinute: the app's shape in 11 of 13 captures. No soc or
+        stromEn. Plan: docs/SET_MODE_APP_PARAMS_PLAN.md.
 
         composite_hint : dict | None, optional
             Raw response dict from a recent ``get_device_composite_info()`` call
@@ -129,21 +139,25 @@ class ModesMixin:
                 requestedOperatingMode = SELF_CONSUMPTION
             case "3" | "emergency_backup" | "emergencybackup" | "emergency" | "backup":
                 requestedOperatingMode = EMERGENCY_BACKUP
-                if reqnextWorkMode is not None:
-                    try:
-                        reqnextWorkMode = int(reqnextWorkMode)
-                    except ValueError:
-                        pass
-                    if reqnextWorkMode not in [TIME_OF_USE, SELF_CONSUMPTION]:
-                        raise InvalidOperatingMode(f"Emergency Backup Next Working Mode must be TIME_OF_USE or SELF_CONSUMPTION and NOT: {reqnextWorkMode}")
-                if reqbackupForeverFlag:
-                    if reqbackupForeverFlag not in ["1", "2", 1, 2]:
-                        raise InvalidOperatingModeOption(f"Invalid for this mode: backupForeverFlag requested: '{reqbackupForeverFlag}'. Must be '1' (Indefinite) or '2' (Fixed Duration)")
-                    reqbackupForeverFlag = int(reqbackupForeverFlag)
-                if reqdurationMinutes is not None:
-                    reqdurationMinutes = int(reqdurationMinutes)
-                # 1 = Indefinite emergency backup, 2 = fixed number of minutes (30 min to 4320 max)
-                if reqbackupForeverFlag == "2" and reqdurationMinutes is not None:
+                if reqnextWorkMode is None:
+                    reqnextWorkMode = SELF_CONSUMPTION
+                try:
+                    reqnextWorkMode = int(reqnextWorkMode)
+                except (TypeError, ValueError):
+                    pass
+                if reqnextWorkMode not in [TIME_OF_USE, SELF_CONSUMPTION]:
+                    raise InvalidOperatingMode(f"Emergency Backup Next Working Mode must be TIME_OF_USE or SELF_CONSUMPTION and NOT: {reqnextWorkMode}")
+                if reqbackupForeverFlag is None:
+                    reqbackupForeverFlag = 1
+                if str(reqbackupForeverFlag) not in ("0", "1", "2"):
+                    raise InvalidOperatingModeOption(f"Invalid for this mode: backupForeverFlag requested: '{reqbackupForeverFlag}'. Must be 1 (until changed), 0 or 2 (timed)")
+                reqbackupForeverFlag = int(reqbackupForeverFlag)
+                if reqbackupForeverFlag == 1:
+                    if reqdurationMinutes is not None:
+                        raise InvalidOperatingModeOption("Invalid for this mode: backupForeverFlag 1 (until changed) takes no durationMinutes")
+                else:
+                    if reqdurationMinutes is None:
+                        raise InvalidOperatingModeOption(f"Invalid for this mode: backupForeverFlag {reqbackupForeverFlag} (timed) needs durationMinutes")
                     reqdurationMinutes = int(reqdurationMinutes)
                     if reqdurationMinutes < 30 or reqdurationMinutes > 4320:
                         raise InvalidOperatingModeOption(f"Invalid for this mode: durationMinutes requested: '{reqdurationMinutes}'. Duration must be >= 30 and <= 4320 minutes")
@@ -231,8 +245,6 @@ class ModesMixin:
             except Exception as exc:
                 logger.warning(f"set_mode: notify_ai_cache failed before Smart Energy Dispatch switch: {exc}")
 
-        backupForeverFlag = str(tou_res["result"]["backupForeverFlag"])
-        nextWorkMode = tou_res["result"]["nextWorkMode"]
         tariffSettingFlag = tou_res["result"]["tariffSettingFlag"]
         touSendStatus = tou_res["result"]["touSendStatus"]
         if tariffSettingFlag:
@@ -251,51 +263,40 @@ class ModesMixin:
         url = url + f"&currendId={safe_tou_id}"
 
         logger.debug(f"set_mode: Preparing to switch operating mode to {requestedOperatingMode} for aGate {_mask_serial(self.gateway)}")
-        if requestedOperatingMode != EMERGENCY_BACKUP:
+        safe_elec = electricityType if electricityType is not None else 1
+
+        if requestedOperatingMode == EMERGENCY_BACKUP:
+            # The app's shape in 11/13 captures: no soc, no stromEn.
+            url = url + f"&electricityType={safe_elec}"
+            url = url + "&oldIndex=1"
+            url = url + f"&workMode={requestedOperatingMode}"
+            url = url + f"&backupForeverFlag={reqbackupForeverFlag}"
+            url = url + f"&nextWorkMode={reqnextWorkMode}"
+            if reqbackupForeverFlag != 1:
+                url = url + f"&durationMinute={reqdurationMinutes}"
+            oldIndex = 1
+        else:
+            # Modes 1, 2, 7: the app sends no backupForeverFlag (52/52).
             if requestedSOC is None:
                 soc = int(current_soc) if current_soc is not None else None
             else:
                 soc = int(requestedSOC)
-            if soc is not None:
-                url = url + f"&soc={soc}"
+            if soc is None:
+                soc = 20
+            url = url + f"&soc={soc}"
 
-        if requestedOperatingMode == TIME_OF_USE:
-            oldIndex = 3
-        if requestedOperatingMode == SELF_CONSUMPTION:
-            oldIndex = 2
-        if requestedOperatingMode == EMERGENCY_BACKUP:
-            oldIndex = 1
-            
-        url = url + f"&oldIndex={oldIndex}"
-        url = url + f"&workMode={requestedOperatingMode}"
+            if requestedOperatingMode == TIME_OF_USE:
+                oldIndex = 3
+            if requestedOperatingMode == SELF_CONSUMPTION:
+                oldIndex = 2
+            url = url + f"&oldIndex={oldIndex}"
+            url = url + f"&workMode={requestedOperatingMode}"
 
-        safe_backup_flag = reqbackupForeverFlag if reqbackupForeverFlag is not None else backupForeverFlag
-        if safe_backup_flag is not None:
-            url = url + f"&backupForeverFlag={safe_backup_flag}"
-
-        if requestedOperatingMode == EMERGENCY_BACKUP:
-            if safe_backup_flag == 2:
-                if reqnextWorkMode not in [SELF_CONSUMPTION, TIME_OF_USE]:
-                    nextWorkMode = SELF_CONSUMPTION
-                else:
-                    nextWorkMode = int(reqnextWorkMode)
-                url = url + f"&nextWorkMode={nextWorkMode}"
-            if reqdurationMinutes is not None:
-                url = url + f"&durationMinute={str(int(reqdurationMinutes))}"
-                
-        # Optional parameters MUST NOT be stripped; Java Spring Boot @NotNull will reject missing params.
-        # Ensure safely typed integers are piped directly to the format args.
-        res = await self.get_storm_settings()
-        enableStorm = res["result"].get("enableStorm")
-        safe_storm = enableStorm if enableStorm is not None else 1
-        url = url + f"&stromEn={safe_storm}"
-            
-        safe_elec = electricityType if electricityType is not None else 1
-        url = url + f"&electricityType={safe_elec}"
-        
-        # Guard against zero-SOC missing payloads as well
-        if "soc=" not in url:
-            url = url + "&soc=20"
+            res = await self.get_storm_settings()
+            enableStorm = res["result"].get("enableStorm")
+            safe_storm = enableStorm if enableStorm is not None else 1
+            url = url + f"&stromEn={safe_storm}"
+            url = url + f"&electricityType={safe_elec}"
 
         if requestedOperatingMode == SMART_ENERGY_DISPATCH:
             mode_name = name or MODE_SMART_ENERGY_DISPATCH

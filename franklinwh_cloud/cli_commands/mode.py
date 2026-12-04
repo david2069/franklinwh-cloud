@@ -160,7 +160,9 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
                 kwargs["reqbackupForeverFlag"] = 1
                 kwargs["reqdurationMinutes"] = None
             else:
-                kwargs["reqbackupForeverFlag"] = 2
+                # The app used flag 0 for 30-60 minutes and flag 2 for whole
+                # days (13 captures); docs/SET_MODE_APP_PARAMS_PLAN.md.
+                kwargs["reqbackupForeverFlag"] = 0 if duration < 1440 else 2
                 kwargs["reqdurationMinutes"] = duration
         else:
             kwargs["reqbackupForeverFlag"] = None

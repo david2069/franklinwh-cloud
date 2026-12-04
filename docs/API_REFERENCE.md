@@ -180,9 +180,9 @@ asyncio.run(main())
 |----------|------|----------|-------------|
 | `requestedOperatingMode` | `int` or `str` | ✅ | `1`=TOU, `2`=Self-Consumption, `3`=Emergency Backup, `7`=Smart Energy Dispatch (also `"sed"`, `"smart_energy_dispatch"`, `"energy_optimiser"`; enrolled gateways only, refused without writing otherwise). Also accepts `tou_battery_import`, `tou_battery_export`, `tou_custom`, `tou_json` |
 | `requestedSOC` | `int`, `str`, or `None` | TOU/Self only | Reserve SoC % (0–100). Accepts `"20"`, `20`, `"20%"`, `None` |
-| `reqbackupForeverFlag` | `int` | Emergency only | `1`=Indefinite, `2`=Fixed duration |
+| `reqbackupForeverFlag` | `int` | Emergency only | `1`=until changed (default); `0`/`2`=timed (the app used 0 for minutes, 2 for whole days; INFERRED). Ignored for other modes |
 | `reqnextWorkMode` | `int` | Emergency only | Next mode after backup: `1`=TOU, `2`=Self |
-| `reqdurationMinutes` | `int` | Emergency w/ flag=2 | Duration 30–4320 minutes |
+| `reqdurationMinutes` | `int` | Emergency, flag 0 or 2 | Duration 30–4320 minutes; required for 0/2, refused for 1 |
 
 ---
 

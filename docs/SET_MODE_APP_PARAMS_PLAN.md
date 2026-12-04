@@ -3,6 +3,10 @@
 > Ledger entry for `DEF-SET-MODE-APP-PARAMS`. It changes the `set_mode()`
 > request and CLI behaviour, so it needs owner sign-off before code.
 > Found by the 2026-12-05 app-vs-library request audit.
+>
+> **Status (2026-12-05):** approved by the owner with both proposed
+> decisions (default flag 1; CLI flag by duration). Implemented on
+> `fix/set-mode-app-params`. Not yet run live.
 
 ## Evidence
 

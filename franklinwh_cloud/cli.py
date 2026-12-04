@@ -136,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub_mode.add_argument("--for", dest="reserve_for", metavar="MODE",
                           help="With --soc: change only this mode's reserve, without switching (tou, self, sed, ...)")
     sub_mode.add_argument("--duration", type=int, metavar="MINS",
-                          help="Duration in minutes for Emergency Backup mode (0 for indefinite, min 30)")
+                          help="Duration in minutes for Emergency Backup mode (0 for until changed, 30-4320)")
     sub_mode.add_argument("--resume-mode", dest="resume_mode", metavar="MODE",
                           help="Mode to switch to after duration expires (tou or self_consumption)")
 

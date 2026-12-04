@@ -126,8 +126,9 @@ PCS_CONTROL = {
 }
 
 # Emergency Backup Periods
-# reqbackupForeverFlag: 1 => Indefinite, 2 => Custom duration
-# Custom option is duration in minutes - range: >=30 AND <=1440
+# reqbackupForeverFlag: 1 => until changed; 0 and 2 => timed (the app used 0
+# for 30-60 minutes and 2 for whole days; INFERRED from 13 captures).
+# Duration in minutes: >= 30 (server-enforced) and <= 4320 (ASSUMED ceiling).
 EMERGENCY_BACKUP_PERIODS = {
     "one_day": 1440,
     "two_day": 2880,
