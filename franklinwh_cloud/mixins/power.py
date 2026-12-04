@@ -116,19 +116,27 @@ class PowerMixin:
 
         Parameters
         ----------
-        dispatchIdList : list[int]
-            TOU dispatch code IDs to query (e.g. [6, 8])
+        dispatchIdList : list[int] | int
+            TOU dispatch code IDs to query (e.g. [6, 8]). A single int is
+            sent as a one-item list.
 
         Returns
         -------
         dict
             PCS capability hints for the specified dispatch IDs
+
+        Notes
+        -----
+        The body key is ``dispatchIdLst`` (sic), a flat list of ints, as the
+        app sends it in 29/29 captures (app 2.4.1-2.26.1). Before 2026-12-05
+        the library sent ``dispatchIdList`` wrapped in a second list.
         """
         url = self.url_base + "hes-gateway/terminal/tou/getPcsHintInfo"
         params = {}
         payload = {
             "gatewayId": self.gateway,
-            "dispatchIdList": [dispatchIdList],
+            "dispatchIdLst": ([dispatchIdList] if isinstance(dispatchIdList, int)
+                              else list(dispatchIdList)),
         }
         res = await self._post(url, payload=payload, params=params)
         return res

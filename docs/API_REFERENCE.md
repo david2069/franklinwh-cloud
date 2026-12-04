@@ -249,7 +249,7 @@ These endpoints support the template-based tariff setup workflow used by the Fra
 | `get_grid_status()` | — | `dict` | `offgridSet`, `offGridState` |
 | `get_power_control_settings()` | — | `dict` | Grid import/export kW limits |
 | `set_power_control_settings(discharge, charge)` | `globalGridDischargeMax: float`, `globalGridChargeMax: float` | `dict` | Set grid export/import limits. `-1`=unlimited, `0`=disabled, `≥0.1`=kW limit |
-| `get_pcs_hintinfo(dispatchIdList)` | `dispatchIdList: list[int]` | `dict` | PCS capability hints for dispatch IDs |
+| `get_pcs_hintinfo(dispatchIdList)` | `dispatchIdList: list[int] \| int` | `dict` | PCS capability hints for dispatch IDs. Sent as body key `dispatchIdLst` (the app's spelling), a flat list |
 
 ---
 

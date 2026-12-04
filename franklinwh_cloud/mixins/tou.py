@@ -1321,7 +1321,6 @@ class TouMixin:
         #        (or the month= arg), replace ONLY that season's blocks,
         #        leave all other seasons untouched.
         #   3. no existing config at all → fresh single all-months season
-        false = 'false'
         if seasons:
             # ── Path 1: Explicit caller override ─────────────────────────────
             strategyList = []
@@ -1395,7 +1394,7 @@ class TouMixin:
                 "dayTypeVoList": built_dts,
             }]
 
-        payload = {"template": saveTOUdispatch_template, "strategyList": strategyList, "nemType": 0, "coverContentFlag": false}
+        payload = {"template": saveTOUdispatch_template, "strategyList": strategyList, "nemType": 0, "coverContentFlag": False}  # bool, as the app sends (35/35)
         logger.debug("set_tou_schedule: Finalised payload now sending to saveTouDispatch")
         key = "dispatchId"
         dispatchIdList = list(dict.fromkeys(
