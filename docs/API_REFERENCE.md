@@ -226,8 +226,8 @@ These endpoints support the template-based tariff setup workflow used by the Fra
 | `apply_tariff_template(template_id, name)` | POST | `template_id: int`, `name: str`, `work_mode: int`, `electricity_type: int` | `dict` | **WRITE** — Apply utility tariff template |
 | `get_bonus_info()` | GET | — | `dict` | TOU bonus/incentive information |
 | `get_vpp_tip()` | GET | — | `dict` | VPP participation tips |
-| `check_ai_dispatch_invitation()` | GET | — | `dict` | Check if gateway is invited to AI dispatch |
-| `get_ai_offline_disable_flag()` | GET | — | `dict` | Get AI offline disable flag |
+| `check_ai_dispatch_invitation()` | GET | — | `bool` | Smart Energy Dispatch invitation flag, as received. `false` 18/18 on an enrolled gateway, so not an enrolment signal; use `get_smart_energy_dispatch_status()` |
+| `get_ai_offline_disable_flag()` | GET | — | `int` | AI dispatch offline-disable flag, as received. `0` 18/18; meaning unknown |
 | `check_vpp_eligibility()` | GET | — | `dict` | Check user VPP eligibility |
 | `query_compliance_capacity()` | GET | — | `dict` | Query compliance cycling capacity (JA12) |
 | `notify_ai_cache()` | POST | — | `dict` | Notify AI dispatch to warm cache. `set_mode(7)` calls it first, best effort |

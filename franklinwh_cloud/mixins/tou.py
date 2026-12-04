@@ -2495,12 +2495,19 @@ class TouMixin:
         }
 
     async def check_ai_dispatch_invitation(self):
-        """Check if the gateway is invited to participate in AI dispatch.
+        """Read the Smart Energy Dispatch (AI dispatch) invitation flag.
+
+        Returns the response's ``result`` as received: a bare boolean, not a
+        dict. Observed ``false`` in 18 of 18 captures (app 2.26.1,
+        2026-12-03) on a gateway that *is* enrolled. INFERRED: it means "no
+        invitation pending", so it can't tell an accepted invitation from
+        none at all. Don't use it to decide enrolment; use
+        :meth:`get_smart_energy_dispatch_status`.
 
         Returns
         -------
-        dict
-            Invitation status details
+        bool
+            The flag as received (``True`` never observed).
         """
         url = self.url_base + "hes-gateway/terminal/aiDispatch/checkAiDispatchInvitation"
         params = {"gatewayId": self.gateway}
@@ -2508,12 +2515,17 @@ class TouMixin:
         return data.get("result", data)
 
     async def get_ai_offline_disable_flag(self):
-        """Get the AI offline disable flag for the gateway.
+        """Read the AI dispatch "offline disable" flag.
+
+        Returns the response's ``result`` as received: a bare integer, not a
+        dict. Observed ``0`` in 18 of 18 captures (app 2.26.1, 2026-12-03)
+        on an enrolled gateway. Meaning unknown; no other value seen, so
+        nothing here interprets it.
 
         Returns
         -------
-        dict
-            AI offline disable flag details
+        int
+            The flag as received.
         """
         url = self.url_base + "hes-gateway/terminal/aiDispatch/getAiOfflineDisableFlag"
         params = {"gatewayId": self.gateway}
