@@ -474,7 +474,7 @@ class DevicesMixin:
         dict
             Device Info V2 payload with hardware details
         """
-        url = self.url_base + f"hes-gateway/terminal/getDeviceInfoV2?gatewayId={self.gateway}&lang=EN_US"
+        url = self.url_base + f"hes-gateway/terminal/getDeviceInfoV2?gatewayId={self.gateway}"
         data = await self._get(url)
         return data
 

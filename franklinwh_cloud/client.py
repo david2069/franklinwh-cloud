@@ -652,13 +652,27 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         if not suppress_gateway:
             if params is None: params = {}
             params.update({tag: self.gateway, "lang": "en_US"})
-    
+
+        # A query written into the URL itself ("...?countryId=3") must
+        # survive. httpx replaces a URL's query whenever params= is passed,
+        # even {} (httpx 0.28), so obtainGeographyList's countryId never
+        # reached the server. Merge it back; params set above win on a clash,
+        # so every request that already worked is unchanged. Logs keep using
+        # ``url`` as given (its serial is masked by _redact_url).
+        from urllib.parse import urlsplit, urlunsplit, parse_qsl
+        _parts = urlsplit(url)
+        send_url = url
+        if _parts.query:
+            send_url = urlunsplit(_parts._replace(query=""))
+            params = {**dict(parse_qsl(_parts.query, keep_blank_values=True)),
+                      **(params or {})}
+
         logger.debug(f"params={_redact_secrets(params)}")
 
         async def __get():
             try:
                 resp = await self.session.get(
-                    url, params=params, headers={"loginToken": str(self.token)},
+                    send_url, params=params, headers={"loginToken": str(self.token)},
                     timeout=30,
                 )
             except httpx.TimeoutException:
