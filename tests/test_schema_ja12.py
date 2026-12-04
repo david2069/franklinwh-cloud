@@ -31,7 +31,11 @@ class _Ja12Client:
 
     async def get_entrance_info(self):
         self.calls.append("entrance")
-        return {"result": self._entrance}
+        # Real shape: the library returns the unwrapped `result` dict
+        # (mixins/account.py). This mock used to wrap it in {"result": ...},
+        # which matched schema's double unwrap and hid that the JA12 gate
+        # could never fire against the real API.
+        return self._entrance
 
     async def query_compliance_capacity(self):
         self.calls.append("capacity")
