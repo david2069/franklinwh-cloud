@@ -63,8 +63,10 @@ class TestReadRetry:
         assert c._post.await_count == 2
         assert c.metrics.mqtt_read_retries == 1
         assert c.metrics.snapshot()["mqtt_read_retries"] == 1
-        assert any("cmdType 211" in r.getMessage() and "HTTP 504" in r.getMessage()
-                   for r in caplog.records)
+        msgs = [r.getMessage() for r in caplog.records]
+        assert any("HTTP 504" in m and "retry 1 of 1" in m for m in msgs)
+        # Nothing from the payload reaches the log (it can carry credentials).
+        assert not any("EN_US" in m or "dataArea" in m or "GW" in m for m in msgs)
 
     async def test_timeout_then_success(self):
         c = _client(FranklinWHTimeoutError("u", 30), OK)

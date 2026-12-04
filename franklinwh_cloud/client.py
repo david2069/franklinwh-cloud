@@ -902,11 +902,6 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
             return f"HTTP {exc.status_code}"
         return None
 
-    @staticmethod
-    def _cmd_type(payload) -> str:
-        m = re.search(r'"cmdType":\s*(\d+)', payload) if isinstance(payload, str) else None
-        return m.group(1) if m else "?"
-
     def _renumber(self, payload):
         """Give a re-sent payload its own sequence number and timestamp.
 
@@ -964,11 +959,12 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                     raise
                 attempt += 1
                 self.metrics.record_mqtt_read_retry()
+                # Nothing from the payload is logged: some payloads carry
+                # credentials (CodeQL py/clear-text-logging-sensitive-data).
                 logger.warning(
-                    "sendMqtt read (cmdType %s) got no answer (%s); sending it "
-                    "again in %.0f s (retry %d of %d)",
-                    Client._cmd_type(payload), why, Client._MQTT_READ_RETRY_DELAY_S,
-                    attempt, retries,
+                    "sendMqtt read got no answer (%s); sending it again in "
+                    "%.0f s (retry %d of %d)",
+                    why, Client._MQTT_READ_RETRY_DELAY_S, attempt, retries,
                 )
                 await asyncio.sleep(Client._MQTT_READ_RETRY_DELAY_S)
                 payload = Client._renumber(self, payload)

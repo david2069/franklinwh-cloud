@@ -70,8 +70,10 @@ may already have applied; `DEF-CLI-WRITE-TIMEOUT-SAYS-RETRY`).
    *or* set through one method), `scan_wifi_networks` (335). A scan starts
    work on the gateway, and `scan_wifi_networks_poll` already loops.
 
-6. **Logging and cost:** each retry logs a WARNING naming the cmdType and
-   the first failure (`HTTP 504` or `timeout`). It's counted in
+6. **Logging and cost:** each retry logs a WARNING naming the failure
+   (`HTTP 504` or `timeout`). Nothing from the payload is logged, not even
+   the cmdType: some payloads carry credentials (CodeQL flagged the first
+   version). It's counted in
    `get_metrics()` as a new `mqtt_read_retries` total. Each retry costs one
    more call against the daily `sendMqtt` budget (`cache.py`); at 1 retry
    and about 7% failures (6/85), that's roughly 7% more calls.
