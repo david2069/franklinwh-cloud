@@ -303,7 +303,7 @@ def _render_state(snap):
 
     # Supported operating modes (only modes the device firmware supports are returned)
     if e.supported_modes:
-        _WORK_MODE_NAMES = {1: "TOU", 2: "Self-Consumption", 3: "Emergency Backup"}
+        from franklinwh_cloud.const import CANONICAL_MODE_NAMES as _WORK_MODE_NAMES
         mode_parts = []
         for m in sorted(e.supported_modes, key=lambda x: x.get("workMode", 99)):
             name = m.get("name") or _WORK_MODE_NAMES.get(m.get("workMode"), f"Mode {m.get('workMode')}")

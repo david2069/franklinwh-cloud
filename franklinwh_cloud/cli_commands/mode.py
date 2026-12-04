@@ -4,7 +4,7 @@ from franklinwh_cloud.cli_output import (
     print_header, print_section, print_kv, print_json_output, print_warning,
     c,
 )
-from franklinwh_cloud.const import OPERATING_MODES, MODE_MAP
+from franklinwh_cloud.const import CANONICAL_MODE_NAMES, MODE_MAP
 
 
 _MODE_ALIASES = {
@@ -14,6 +14,31 @@ _MODE_ALIASES = {
     7: ("7", "smart_energy_dispatch", "smartenergydispatch", "smart_dispatch", "sed",
         "energy_optimiser", "energy_optimizer"),
 }
+
+
+_STATIC_HINT = "tou (1), self_consumption (2), emergency_backup (3), sed (7, if enrolled)"
+
+
+def _alias(work_mode) -> str:
+    """The short alias to type for a workMode (e.g. 'sed' for 7)."""
+    names = {1: "tou", 2: "self_consumption", 3: "emergency_backup", 7: "sed"}
+    return names.get(work_mode, str(work_mode))
+
+
+async def _modes_hint(client) -> str:
+    """The modes this gateway offers, for an "Unknown mode" message.
+
+    Reads the gateway's own list (read-only). Falls back to the static text
+    if that read fails, so a typo never turns into a second error.
+    """
+    try:
+        modes = await client.get_available_modes()
+    except Exception:
+        modes = None
+    if not modes:
+        return _STATIC_HINT
+    return ", ".join(f"{_alias(m.get('workMode'))} ({m.get('workMode')}: {m.get('name')})"
+                     for m in modes)
 
 
 def _parse_mode(text: str) -> int | None:
@@ -38,7 +63,7 @@ async def _set_reserve(client, soc: int, mode_text: str, json_output: bool):
     work_mode = _parse_mode(mode_text)
     if work_mode is None:
         print_warning(f"Unknown mode: {mode_text}")
-        print("  Modes: tou (1), self_consumption (2), emergency_backup (3), sed (7, if enrolled)")
+        print(f"  Modes on this gateway: {await _modes_hint(client)}")
         return 1
     if not 0 <= soc <= 100:
         print_error(f"--soc must be 0-100, got {soc}")
@@ -123,8 +148,8 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
                 mode_val = int(set_mode)
             except ValueError:
                 print_warning(f"Unknown mode: {set_mode}")
-                print(f"  Available modes: tou (1), self_consumption (2), emergency_backup (3), sed (7, if enrolled)")
-                return
+                print(f"  Modes on this gateway: {await _modes_hint(client)}")
+                return 1
 
         kwargs = {"requestedOperatingMode": mode_val}
         if soc is not None:
@@ -166,13 +191,13 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
             kwargs["reqnextWorkMode"] = None
 
 
-        print(f"Setting mode to {OPERATING_MODES.get(mode_val, set_mode)}...")
+        print(f"Setting mode to {CANONICAL_MODE_NAMES.get(mode_val, set_mode)}...")
         result = await client.set_mode(**kwargs)
         if json_output:
             print_json_output(result)
         else:
             from franklinwh_cloud.cli_output import print_success
-            print_success(f"Mode set to {OPERATING_MODES.get(mode_val, set_mode)}")
+            print_success(f"Mode set to {CANONICAL_MODE_NAMES.get(mode_val, set_mode)}")
         return
 
     # Getting current mode — get_mode() chains several API calls and can be
@@ -247,14 +272,14 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
             flag = mode["backupForeverFlag"]
             print_kv("Duration", "Indefinite" if str(flag) == "1" else "Fixed timer")
             if mode.get("nextWorkMode"):
-                next_name = OPERATING_MODES.get(int(mode["nextWorkMode"]), f"Mode {mode['nextWorkMode']}")
+                next_name = CANONICAL_MODE_NAMES.get(int(mode["nextWorkMode"]), f"Mode {mode['nextWorkMode']}")
                 print_kv("Next Mode", next_name)
     elif mode is not None:
         print_kv("Mode", str(mode))
 
     # SoC summary for ALL modes — this uses get_all_mode_soc() which
     # only calls getGatewayTouListV2 and is much more reliable
-    print_section("🔋", "Reserve SoC — All Modes")
+    print_section("🔋", "Available Modes — Reserve SoC (from the gateway's list)")
     try:
         all_soc = await client.get_all_mode_soc()
         for entry in all_soc:

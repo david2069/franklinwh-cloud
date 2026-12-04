@@ -59,11 +59,14 @@ class TestCliMode:
         
     async def test_run_set_mode_unknown(self, mock_client, capsys):
         """Test gracefully rejecting invalid mode strings."""
-        await run(mock_client, set_mode="UNKNOWN_PLANET")
+        mock_client.get_available_modes = AsyncMock(side_effect=RuntimeError("offline"))
+        code = await run(mock_client, set_mode="UNKNOWN_PLANET")
+        assert code == 1
         mock_client.set_mode.assert_not_called()
         captured = capsys.readouterr()
         assert "Unknown mode: UNKNOWN_PLANET" in captured.out
-        assert "Available modes: tou (1), self_consumption (2), emergency_backup (3)" in captured.out
+        # The gateway list couldn't be read, so the static hint is shown.
+        assert "tou (1), self_consumption (2), emergency_backup (3)" in captured.out
         
     async def test_run_set_mode_json_output(self, mock_client):
         """Test setting the mode and rendering JSON response."""

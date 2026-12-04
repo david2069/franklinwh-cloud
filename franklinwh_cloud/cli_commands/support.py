@@ -272,6 +272,83 @@ def redact_snapshot(data: dict, mode: str = "partial") -> dict:
 
 # ── Snapshot collector ───────────────────────────────────────────────
 
+def summarise_operating_modes(ml: dict, solar_ok: bool, tariff_ok: bool) -> dict:
+    """Operating-mode rows for ``support``, from the gateway's own list.
+
+    ``ml`` is the ``result`` of ``get_gateway_tou_list()``. Rows follow the
+    gateway's list (so workMode 7 appears only where the gateway has it),
+    then any of modes 1-3 the list lacks, as "not configured". Pure: no API
+    call (FEAT-DYNAMIC-MODES phase 2).
+    """
+    ml_list = (ml.get("list") or []) or []
+    _configured_wm = {int(m.get("workMode", 0)): m for m in ml_list if m.get("workMode") is not None}
+    from franklinwh_cloud.const import CANONICAL_MODE_NAMES, SMART_ENERGY_DISPATCH
+
+    _current_id = ml.get("currendId")
+
+    # Prerequisites for the fixed modes. A mode the gateway lists but that
+    # isn't here (e.g. 7) has no prerequisite beyond its own flags.
+    _PREREQS = {
+        1: (tariff_ok,  "TOU schedule not configured (tariffSettingFlag=False)"),
+        2: (solar_ok,   "Solar not connected to aGate ports (solarFlag=False)"),
+        3: (True,       None),   # always available
+    }
+
+    def _mode_entry(wm_id, m):
+        """One row: the gateway's entry ``m``, or None if it lacks the mode."""
+        prereq, reason = _PREREQS.get(wm_id, (True, None))
+        entry = {
+            "workMode":   wm_id,
+            "name":       CANONICAL_MODE_NAMES.get(wm_id, f"Mode {wm_id}"),
+            "configured": m is not None,
+        }
+        if m is None:
+            entry.update({"available": False, "reason": reason, "active": False})
+            return entry
+        if wm_id == SMART_ENERGY_DISPATCH:
+            # sdCanEnable: CONFIRMED key (4 captures); only True seen, so
+            # "False means not now, sdDisableReason says why" is ASSUMED.
+            can = m.get("sdCanEnable")
+            prereq = can is not False
+            reason = m.get("sdDisableReason") or "sdCanEnable=false"
+            for k in ("sdCanEnable", "sdDisableReason", "sdLearningDay"):
+                entry[k] = m.get(k)
+        available = bool(prereq)
+        entry["available"]   = available
+        entry["reason"]      = reason if not available else None
+        entry["displayName"] = (m.get("name") or "").strip() or entry["name"]
+        entry["soc"]         = m.get("soc")
+        entry["minSoc"]      = m.get("minSoc")
+        entry["maxSoc"]      = m.get("maxSoc")
+        entry["active"]      = (_current_id is not None
+                                and str(m.get("id")) == str(_current_id))
+        return entry
+
+    # The gateway's own list, in its order, then any fixed mode it lacks.
+    _mode_summary = [_mode_entry(wm, m) for wm, m in _configured_wm.items()]
+    for wm_id in _PREREQS:
+        if wm_id not in _configured_wm:
+            _mode_summary.append(_mode_entry(wm_id, None))
+
+    # Enrolment = a workMode 7 entry exists. CONFIRMED present when
+    # enrolled; ASSUMED absent when not (no non-enrolled capture yet).
+    _sed = _configured_wm.get(SMART_ENERGY_DISPATCH)
+    _sed_status = {
+        "enrolled":       _sed is not None,
+        "can_enable":     _sed.get("sdCanEnable") if _sed else None,
+        "disable_reason": _sed.get("sdDisableReason") if _sed else None,
+        "learning_day":   _sed.get("sdLearningDay") if _sed else None,
+    }
+
+    return {
+        "modes": _mode_summary,
+        "stop_mode": bool(ml.get("stopMode")),
+        "grid_charge_enabled": bool(ml.get("gridChargeEn")),
+        "backup_forever_flag": bool(ml.get("backupForeverFlag")),
+        "smart_energy_dispatch": _sed_status,
+    }
+
+
 async def collect_snapshot(client) -> dict:
     """Collect all diagnostic data into a single snapshot dict."""
     import franklinwh_cloud
@@ -665,43 +742,11 @@ async def collect_snapshot(client) -> dict:
     try:
         _ml_res  = await client.get_gateway_tou_list()
         _ml      = (_ml_res.get("result") or {}) if isinstance(_ml_res, dict) else {}
-        _ml_list = (_ml.get("list") or []) or []
-        _configured_wm = {int(m.get("workMode", 0)): m for m in _ml_list if m.get("workMode") is not None}
-
         # Flags from programmes (already captured above, but re-read safely here)
         _solar_ok  = bool((snapshot.get("programmes") or {}).get("solar_connected", True))
         _tariff_ok = bool((snapshot.get("tou_status") or {}).get("tariffSettingFlag", False))
 
-        KNOWN_MODES = [
-            (1, "Time-Of-Use",      _tariff_ok,  "TOU schedule not configured (tariffSettingFlag=False)"),
-            (2, "Self-Consumption", _solar_ok,   "Solar not connected to aGate ports (solarFlag=False)"),
-            (3, "Emergency Backup", True,         None),   # always available
-        ]
-        _mode_summary = []
-        for wm_id, wm_name, prereq, reason in KNOWN_MODES:
-            configured = wm_id in _configured_wm
-            available  = prereq and configured
-            entry = {
-                "workMode":   wm_id,
-                "name":       wm_name,
-                "configured": configured,
-                "available":  available,
-                "reason":     reason if not available else None,
-            }
-            if configured:
-                m = _configured_wm[wm_id]
-                entry["displayName"] = m.get("name", wm_name)   # e.g. "Ausgrid EA11 TOU"
-                entry["soc"]         = m.get("soc")
-                entry["minSoc"]      = m.get("minSoc")
-                entry["maxSoc"]      = m.get("maxSoc")
-            _mode_summary.append(entry)
-
-        snapshot["operating_modes"] = {
-            "modes": _mode_summary,
-            "stop_mode": bool(_ml.get("stopMode")),
-            "grid_charge_enabled": bool(_ml.get("gridChargeEn")),
-            "backup_forever_flag": bool(_ml.get("backupForeverFlag")),
-        }
+        snapshot["operating_modes"] = summarise_operating_modes(_ml, _solar_ok, _tariff_ok)
     except Exception as e:
         snapshot["operating_modes"]["error"] = str(e)
 
@@ -3092,10 +3137,17 @@ async def run(client, *, json_output: bool = False, save: bool = False,
             if om.get("stop_mode"):
                 print_kv("WARNING", c("red", "⚠️  STOP MODE active — gateway may be locked out"))
 
+            sed = om.get("smart_energy_dispatch") or {}
+            if sed:
+                print_kv("Smart Energy Dispatch",
+                         c("green", "Enrolled") if sed.get("enrolled")
+                         else c("dim", "Not enrolled (no workMode 7 in the gateway's list)"))
+
             for m in om["modes"]:
                 wm_name = m.get("displayName") or m.get("name", "?")
                 available = m.get("available", False)
                 configured = m.get("configured", False)
+                active = c("green", "  ← active") if m.get("active") else ""
 
                 if available:
                     soc = m.get("soc")
@@ -3104,14 +3156,14 @@ async def run(client, *, json_output: bool = False, save: bool = False,
                     soc_str = f"  SoC: {soc}%" if soc is not None else ""
                     if min_soc is not None and max_soc is not None and (min_soc != 0 or max_soc != 100):
                         soc_str += f"  (range: {min_soc}–{max_soc}%)"
-                    print_kv(f"✅ {wm_name}", c("green", f"Available{soc_str}"))
+                    print_kv(f"✅ {wm_name}", c("green", f"Available{soc_str}") + active)
                 elif not configured:
                     reason = m.get("reason") or "Not configured"
                     print_kv(f"❌ {m.get('name', '?')}", c("yellow", f"Not configured — {reason}"))
                 else:
-                    # Configured but prereq not met (shouldn't normally happen but handle gracefully)
+                    # Listed, but a prerequisite or sdCanEnable says not now
                     reason = m.get("reason") or "Prerequisite not met"
-                    print_kv(f"❌ {wm_name}", c("yellow", f"Not available — {reason}"))
+                    print_kv(f"❌ {wm_name}", c("yellow", f"Not available — {reason}") + active)
 
             if om.get("grid_charge_enabled"):
                 print_kv("Grid Charge", c("green", "✅ Enabled"))

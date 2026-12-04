@@ -274,12 +274,12 @@ async def run(client, *, json_output: bool = False):
             **gw_detail,
         }
 
-        from franklinwh_cloud.const import OPERATING_MODES, RUN_STATUS
+        from franklinwh_cloud.const import CANONICAL_MODE_NAMES, RUN_STATUS
         rt = data.get("runtimeData") or {}
         work_mode = data.get("currentWorkMode") or 0
         run_status_code = rt.get("run_status") or 0
 
-        gateway_info["operating_mode"] = OPERATING_MODES.get(work_mode, f"Unknown ({work_mode})")
+        gateway_info["operating_mode"] = CANONICAL_MODE_NAMES.get(work_mode, f"Unknown ({work_mode})")
         gateway_info["run_status"] = RUN_STATUS.get(int(run_status_code), f"Unknown ({run_status_code})")
         gateway_info["soc"] = rt.get("soc") or 0
 
