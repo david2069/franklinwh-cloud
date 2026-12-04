@@ -169,3 +169,30 @@ class TestGetAllModeSoc:
         expected_names = {1: "Time of Use", 2: "Self Consumption", 3: "Emergency Backup"}
         for entry in result:
             assert entry["name"] == expected_names[entry["workMode"]]
+
+
+class TestGetAllModeSocNames:
+    """Names are the gateway's own, stripped; canonical when missing."""
+
+    @staticmethod
+    def _with_names(*names):
+        import copy
+        resp = copy.deepcopy(MOCK_TOU_LIST_RESPONSE)
+        for entry, name in zip(resp["result"]["list"], names):
+            if name is None:
+                entry.pop("name")
+            else:
+                entry["name"] = name
+        return resp
+
+    @pytest.mark.asyncio
+    async def test_trailing_space_stripped(self):
+        client = _make_mock_client(self._with_names("Time-of-Use ", " Self Consumption", "Emergency Backup"))
+        names = [e["name"] for e in await client.get_all_mode_soc()]
+        assert names == ["Time-of-Use", "Self Consumption", "Emergency Backup"]
+
+    @pytest.mark.asyncio
+    async def test_missing_or_blank_name_falls_back_to_canonical(self):
+        client = _make_mock_client(self._with_names(None, "  ", "Emergency Backup"))
+        names = [e["name"] for e in await client.get_all_mode_soc()]
+        assert names == ["Time-Of-Use", "Self-Consumption", "Emergency Backup"]
