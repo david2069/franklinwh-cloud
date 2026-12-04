@@ -306,7 +306,7 @@ def summarise_operating_modes(ml: dict, solar_ok: bool, tariff_ok: bool) -> dict
             entry.update({"available": False, "reason": reason, "active": False})
             return entry
         if wm_id == SMART_ENERGY_DISPATCH:
-            # sdCanEnable: CONFIRMED key (4 captures); only True seen, so
+            # sdCanEnable: CONFIRMED key (33/33 responses, one session); only True seen, so
             # "False means not now, sdDisableReason says why" is ASSUMED.
             can = m.get("sdCanEnable")
             prereq = can is not False

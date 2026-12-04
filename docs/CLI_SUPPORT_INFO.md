@@ -233,7 +233,7 @@ mode.
 ```
 
 *Enrolled* means the list has a workMode 7 entry: CONFIRMED on an enrolled
-gateway (4 captures); that a non-enrolled gateway has none is ASSUMED (no
+gateway (33 responses, one capture session); that a non-enrolled gateway has none is ASSUMED (no
 capture yet). JSON: `operating_modes.smart_energy_dispatch` holds
 `enrolled`, `can_enable`, `disable_reason`, `learning_day`; each row in
 `operating_modes.modes` gains `active`, and the mode-7 row
