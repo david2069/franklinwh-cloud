@@ -522,8 +522,9 @@ class ModesMixin:
         """Return reserve SoC details for all operating modes.
 
         Calls ``getGatewayTouListV2`` and extracts the SoC configuration
-        for each of the three operating modes (TOU, Self-Consumption,
-        Emergency Backup).
+        for each mode in the gateway's list (Time-of-Use, Self-Consumption,
+        Emergency Backup, and Smart Energy Dispatch where enrolled).
+        ``name`` is the gateway's own name, stripped.
 
         Returns
         -------
@@ -540,7 +541,10 @@ class ModesMixin:
             wm = entry.get("workMode")
             results.append({
                 "workMode": wm,
-                "name": entry.get("name", OPERATING_MODES.get(wm, f"Mode {wm}")),
+                # The gateway's name can carry a trailing space ("Time-of-Use "
+                # seen live 2026-12-05); strip it, as get_available_modes() does.
+                "name": (entry.get("name") or "").strip()
+                        or CANONICAL_MODE_NAMES.get(wm, f"Mode {wm}"),
                 "soc": entry.get("soc", 0),
                 "minSoc": entry.get("minSoc", 0),
                 "maxSoc": entry.get("maxSoc", 100),
