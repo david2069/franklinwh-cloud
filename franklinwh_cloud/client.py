@@ -248,6 +248,7 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         force_state_dir: str | None = None,
         heartbeat: bool = True,
         heartbeat_dir: str | None = None,
+        mqtt_read_retries: int = 1,
     ) -> None:
         """Initialize the Client with the provided TokenFetcher, gateway ID, and optional URL base.
 
@@ -275,6 +276,14 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
 
                 from franklinwh_cloud.cache import DEFAULT_CACHE
                 client = FranklinWHCloud(email, password, cache=DEFAULT_CACHE)
+
+        mqtt_read_retries : int
+            How many times a ``sendMqtt`` *read* is sent again after the cloud
+            gave no answer (CloudFront 502/503/504, or the 30 s timeout).
+            Default 1; 0 switches it off. Writes are never retried: a write
+            that got no answer may still have applied. Each retry costs one
+            more ``sendMqtt`` call. ``DEF-SENDMQTT-504-NO-RETRY``,
+            ``docs/SENDMQTT_READ_RETRY_PLAN.md``.
         """
         from franklinwh_cloud.metrics import ClientMetrics, DISCLAIMER, EdgeTracker, RateLimiter, StaleDataCache, get_default_client_headers
 
@@ -329,6 +338,7 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         if heartbeat:
             hb_dir = heartbeat_dir or Path(os.path.expanduser("~/.franklinwh/heartbeat"))
         self._heartbeat = GatewayHeartbeat(gateway, hb_dir)
+        self.mqtt_read_retries = max(0, int(mqtt_read_retries))
 
         self._dynamic_modes_cache: dict[int, str] | None = None
         self._canary_baseline_version = "APP2.11.0"
@@ -868,35 +878,104 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         # We do it this way because without a canonical way to generate JSON we can't risk reordering breaking the CRC.
         return temp.replace('"DATA"', blob.decode("utf-8"))
 
-    async def _mqtt_send(self, payload):
+    # Class default, so a Client built without __init__ (tests) has it too.
+    mqtt_read_retries = 1
+
+    # The gap before a read is sent again. Fixed, not configurable; see
+    # docs/SENDMQTT_READ_RETRY_PLAN.md. Tests patch it to 0.
+    _MQTT_READ_RETRY_DELAY_S = 3.0
+    _NO_ANSWER_STATUS = (502, 503, 504)
+
+    @classmethod
+    def _no_answer(cls, exc) -> str | None:
+        """Describe ``exc`` if it means "the cloud gave no answer", else None.
+
+        Two forms, indistinguishable by timing (both at ~30 s; see
+        docs/troubleshooting/2026-12-03_sendmqtt_504.md): CloudFront's HTML
+        error page, and the library's own timeout. An answer that says the
+        gateway didn't reply (code 102) or is offline (136) is an answer, and
+        isn't matched here.
+        """
+        if isinstance(exc, FranklinWHTimeoutError):
+            return "timeout"
+        if isinstance(exc, InvalidResponseError) and exc.status_code in cls._NO_ANSWER_STATUS:
+            return f"HTTP {exc.status_code}"
+        return None
+
+    @staticmethod
+    def _cmd_type(payload) -> str:
+        m = re.search(r'"cmdType":\s*(\d+)', payload) if isinstance(payload, str) else None
+        return m.group(1) if m else "?"
+
+    def _renumber(self, payload):
+        """Give a re-sent payload its own sequence number and timestamp.
+
+        Every other send gets a fresh ``snno``; a retry shouldn't reuse the
+        first one's. Only the envelope changes; ``dataArea`` and its CRC are
+        untouched.
+        """
+        if not isinstance(payload, str):
+            return payload
+        payload = re.sub(r'"snno":\s*\d+', f'"snno": {self.next_snno()}', payload, count=1)
+        return re.sub(r'"timeStamp":\s*\d+', f'"timeStamp": {int(time.time())}', payload, count=1)
+
+    async def _mqtt_send(self, payload, *, read_only: bool = False):
         """Send one command to the gateway and return the raw response.
 
         This is the single chokepoint for gateway round trips, and therefore
         where the cloud-contact heartbeat is recorded. A response here proves
         the gateway is talking to the cloud; a REST call succeeding would only
         prove that *we* reached the cloud. FEAT-CLOUD-UPTIME-HEARTBEAT.
+
+        Parameters
+        ----------
+        read_only : bool
+            True only at call sites that read and change nothing. Such a
+            call is sent again, up to ``mqtt_read_retries`` times, when the
+            cloud gives no answer (``_no_answer``). Default False: a write,
+            or any call site that hasn't opted in, fails at once, because a
+            write with no answer may already have applied
+            (DEF-SENDMQTT-504-NO-RETRY).
         """
+        import asyncio
+
         url = self.url_base + "hes-gateway/terminal/sendMqtt"
-
-        try:
-            res = await self._post(url, payload)
-            code = res.get("code")
-            if code == 102:
-                raise DeviceTimeoutException(res.get("message"))
-            if code == 136:
-                raise GatewayOfflineException(res.get("message"))
-            if code != 200:
-                raise FranklinWHError(
-                    f"Command failed gracefully with server rejection: "
-                    f"{code} - {res.get('message')}",
-                    code=code,
+        # Writes (and sites that haven't opted in) never read the setting.
+        retries = self.mqtt_read_retries if read_only else 0
+        attempt = 0
+        while True:
+            try:
+                res = await self._post(url, payload)
+                code = res.get("code")
+                if code == 102:
+                    raise DeviceTimeoutException(res.get("message"))
+                if code == 136:
+                    raise GatewayOfflineException(res.get("message"))
+                if code != 200:
+                    raise FranklinWHError(
+                        f"Command failed gracefully with server rejection: "
+                        f"{code} - {res.get('message')}",
+                        code=code,
+                    )
+            except Exception as exc:
+                self._heartbeat.record_failure()
+                why = Client._no_answer(exc)
+                if why is None or attempt >= retries:
+                    raise
+                attempt += 1
+                self.metrics.record_mqtt_read_retry()
+                logger.warning(
+                    "sendMqtt read (cmdType %s) got no answer (%s); sending it "
+                    "again in %.0f s (retry %d of %d)",
+                    Client._cmd_type(payload), why, Client._MQTT_READ_RETRY_DELAY_S,
+                    attempt, retries,
                 )
-        except Exception:
-            self._heartbeat.record_failure()
-            raise
+                await asyncio.sleep(Client._MQTT_READ_RETRY_DELAY_S)
+                payload = Client._renumber(self, payload)
+                continue
 
-        self._heartbeat.record_success()
-        return res
+            self._heartbeat.record_success()
+            return res
 
     def get_gateway_heartbeat(self) -> dict:
         """When did this gateway last complete a cloud round trip?
