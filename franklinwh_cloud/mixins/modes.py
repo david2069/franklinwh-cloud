@@ -110,7 +110,11 @@ class ModesMixin:
         Returns
         -------
         bool
-            True if mode was switched successfully, False otherwise.
+            True if the cloud accepted the switch (code 200, or 176 =
+            queued for an offline gateway), False otherwise. The raw reply
+            is kept in ``self.last_set_mode_response``, e.g. for the
+            refusal message. Accepted is not confirmed: read the mode
+            back to confirm.
 
         Note
         ----
@@ -243,14 +247,14 @@ class ModesMixin:
             try:
                 await self.notify_ai_cache()
             except Exception as exc:
-                logger.warning(f"set_mode: notify_ai_cache failed before Smart Energy Dispatch switch: {exc}")
+                logger.info(f"set_mode: notify_ai_cache failed before Smart Energy Dispatch switch (switching anyway): {exc}")
 
         tariffSettingFlag = tou_res["result"]["tariffSettingFlag"]
         touSendStatus = tou_res["result"]["touSendStatus"]
         if tariffSettingFlag:
-            logger.warning(f"set_mode: aGate {_mask_serial(self.gateway)} has tariffSettingFlag enabled - current tariffSettingFlag={tariffSettingFlag}")
+            logger.info(f"set_mode: aGate {_mask_serial(self.gateway)} has tariffSettingFlag enabled - current tariffSettingFlag={tariffSettingFlag}")
         if touSendStatus:
-            logger.warning(f"set_mode: aGate {_mask_serial(self.gateway)} has touSendStatus enabled - current touSendStatus={touSendStatus}")
+            logger.info(f"set_mode: aGate {_mask_serial(self.gateway)} has touSendStatus enabled - current touSendStatus={touSendStatus}")
         stopMode = tou_res["result"]["stopMode"]
         if stopMode:
             logger.warning(f"set_mode: aGate {_mask_serial(self.gateway)} is in Stop Mode - current stopMode={stopMode}")
@@ -306,6 +310,9 @@ class ModesMixin:
         logger.debug(f"set_mode: POST URL = {_redact_url(url)}")
 
         res = await self._post(url, payload=None)
+        # The raw reply, so a caller can show why a switch was refused
+        # (set_mode itself still returns a bool).
+        self.last_set_mode_response = res
         res_code = res.get('code')
         
         if res_code in (200, 176):
@@ -315,7 +322,7 @@ class ModesMixin:
             else:
                 logger.debug(f"set_mode: Successfully switched operating mode to '{mode_name}' for aGate {_mask_serial(self.gateway)}")
         else:
-            logger.error(f"set_mode: failed switched operating mode to '{mode_name}' currendId={currendId} oldIndex={oldIndex} for aGate {_mask_serial(self.gateway)}: {res}")
+            logger.info(f"set_mode: failed switched operating mode to '{mode_name}' currendId={currendId} oldIndex={oldIndex} for aGate {_mask_serial(self.gateway)}: {res}")
             result = False
 
         return result

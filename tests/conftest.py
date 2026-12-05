@@ -74,3 +74,10 @@ def live_credentials():
         return email, password, gateway
     except Exception as e:
         pytest.skip(f"Live credentials missing or invalid: {e}")
+
+
+@pytest.fixture(autouse=True)
+def _no_mode_confirm_wait(monkeypatch):
+    """`mode --set` waits between read-back checks; never in tests."""
+    from franklinwh_cloud.cli_commands import mode as _mode_cmd
+    monkeypatch.setattr(_mode_cmd, "_CHECK_DELAY_S", 0)

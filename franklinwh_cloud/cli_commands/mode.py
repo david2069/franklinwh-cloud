@@ -104,6 +104,128 @@ async def _set_reserve(client, soc: int, mode_text: str, json_output: bool):
     return 0 if confirmed else 1
 
 
+# ── mode --set: say from → to, then confirm from the gateway's own list ──
+# The switch is sent once and never re-sent (a timed-out write may already
+# have applied; DEF-CLI-WRITE-TIMEOUT-SAYS-RETRY). Only the read-back repeats.
+_CHECKS = 3
+_CHECK_DELAY_S = 5.0
+_DOTS = 28
+
+
+def _line(label: str, value: str) -> str:
+    return f"  {label} {'.' * max(2, _DOTS - len(label))} {value}"
+
+
+def _mode_name(work_mode) -> str:
+    if work_mode is None:
+        return "unknown mode"
+    return CANONICAL_MODE_NAMES.get(int(work_mode), f"Mode {work_mode}")
+
+
+def _duration_text(minutes: int) -> str:
+    if minutes < 60:
+        return f"{minutes} min"
+    h, m = divmod(minutes, 60)
+    return f"{h} h" if not m else f"{h} h {m} min"
+
+
+def _backup_text(kwargs: dict) -> str:
+    """'(30 min, then Self-Consumption)' or '(until changed)' for mode 3."""
+    if kwargs.get("requestedOperatingMode") != 3:
+        return ""
+    minutes = kwargs.get("reqdurationMinutes")
+    if not minutes:
+        return " (until changed)"
+    nxt = _mode_name(kwargs.get("reqnextWorkMode") or 2)
+    return f" ({_duration_text(int(minutes))}, then {nxt})"
+
+
+async def _active_work_mode(client):
+    """(workMode, tou-list result) from getGatewayTouListV2's currendId entry."""
+    res = await client.get_gateway_tou_list()
+    r = res["result"]
+    cid = r.get("currendId")
+    entry = next((m for m in r.get("list") or [] if str(m.get("id")) == str(cid)), None)
+    return (entry.get("workMode") if entry else None), r
+
+
+async def _switch_and_confirm(client, mode_val, kwargs, json_output):
+    import asyncio
+    import time
+
+    from franklinwh_cloud.cli_output import print_error, print_success
+
+    try:
+        before, _ = await _active_work_mode(client)
+    except Exception:
+        before = None
+    target = _mode_name(mode_val)
+    out = {"from": _mode_name(before) if before is not None else None, "to": target,
+           "accepted": False, "confirmed": False, "elapsed_s": None, "checks": 0}
+    if not json_output:
+        print(f"Switching mode: {_mode_name(before)} → {target}{_backup_text(kwargs)}")
+
+    t0 = time.monotonic()
+    accepted = await client.set_mode(**kwargs)
+    t_acc = time.monotonic() - t0
+    resp = getattr(client, "last_set_mode_response", None)
+    resp = resp if isinstance(resp, dict) else {}
+    out["elapsed_s"] = round(t_acc, 1)
+
+    if not accepted:
+        msg = resp.get("message") or "no reason given"
+        out["refused"] = {"code": resp.get("code"), "message": msg}
+        if json_output:
+            print_json_output(out)
+        else:
+            print_error(f"Refused by the cloud: {msg}")
+        return 1
+
+    out["accepted"] = True
+    if resp.get("code") == 176:
+        out["queued_offline"] = True
+    if not json_output:
+        label = "Queued (gateway offline)" if out.get("queued_offline") else "Accepted by the cloud"
+        print(_line(label, f"{t_acc:.1f} s"))
+
+    seen, tou = None, None
+    for i in range(1, _CHECKS + 1):
+        if i > 1:
+            await asyncio.sleep(_CHECK_DELAY_S)
+        out["checks"] = i
+        try:
+            seen, tou = await _active_work_mode(client)
+        except Exception:
+            seen = None
+            continue
+        if seen is not None and int(seen) == int(mode_val):
+            out["confirmed"] = True
+            break
+    elapsed = time.monotonic() - t0
+    out["elapsed_s"] = round(elapsed, 1)
+    out["gateway_reports"] = _mode_name(seen) if seen is not None else None
+
+    backup_note = ""
+    if out["confirmed"] and int(mode_val) == 3 and tou is not None:
+        flag = tou.get("backupForeverFlag")
+        state = "until changed" if str(flag) == "1" else "timed"
+        out["backup"] = state
+        backup_note = f", {state}"
+
+    if json_output:
+        print_json_output(out)
+    elif out["confirmed"]:
+        print(_line("Confirmed by the gateway",
+                    f"{elapsed:.1f} s  (check {out['checks']} of {_CHECKS}{backup_note})"))
+        print_success(f"Now in {target}")
+    else:
+        still = f"gateway still reports {_mode_name(seen)}" if seen is not None \
+            else "could not read the gateway's mode"
+        print(_line("Not confirmed", f"{elapsed:.1f} s  ({_CHECKS} checks; {still})"))
+        print_warning("Check with: franklinwh-cli mode")
+    return 0 if out["confirmed"] else 1
+
+
 async def run(client, *, json_output: bool = False, set_mode: str | None = None,
               soc: int | None = None, duration: int | None = None, resume_mode: str | None = None,
               reserve_for: str | None = None):
@@ -193,14 +315,7 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
             kwargs["reqnextWorkMode"] = None
 
 
-        print(f"Setting mode to {CANONICAL_MODE_NAMES.get(mode_val, set_mode)}...")
-        result = await client.set_mode(**kwargs)
-        if json_output:
-            print_json_output(result)
-        else:
-            from franklinwh_cloud.cli_output import print_success
-            print_success(f"Mode set to {CANONICAL_MODE_NAMES.get(mode_val, set_mode)}")
-        return
+        return await _switch_and_confirm(client, mode_val, kwargs, json_output)
 
     # Getting current mode — get_mode() chains several API calls and can be
     # fragile, so we catch failures and fall back to the lighter-weight
