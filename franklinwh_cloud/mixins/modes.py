@@ -9,6 +9,7 @@ API URL parameter reference (from richo/franklinwh-python original):
     Emergency Backup:   currendId=9324&gatewayId=___&lang=EN_US&oldIndex=1&soc=100&stromEn=1&workMode=3
 """
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 
@@ -21,6 +22,9 @@ from franklinwh_cloud.const import (
 from franklinwh_cloud.exceptions import InvalidOperatingMode, InvalidOperatingModeOption
 
 from franklinwh_cloud.log_redaction import _mask_serial, _redact_url
+
+# set_mode(7): how long to wait for the best-effort notify_ai_cache() call.
+NOTIFY_AI_CACHE_WAIT_S = 15.0
 
 logger = logging.getLogger("franklinwh_cloud")
 
@@ -61,7 +65,8 @@ class ModesMixin:
                     backend refuses; only True has been seen). The owner
                     reports the mode needs tariff rates for every period
                     (ASSUMED, not captured). Like the app, this calls
-                    notify_ai_cache() first, best effort.
+                    notify_ai_cache() first, best effort, waiting at most
+                    15 s (NOTIFY_AI_CACHE_WAIT_S) for it.
                     CONFIRMED request shape: 1 app capture, 2026-12-03.
 
             Extended TOU aliases (all map to mode 1 internally):
@@ -244,8 +249,10 @@ class ModesMixin:
                 )
             # The app warms the AI cache 15 s before switching (1 capture). Whether
             # the switch needs it is unknown, so a failure here doesn't stop it.
+            # Waited on for at most NOTIFY_AI_CACHE_WAIT_S: in 172 app calls, 152
+            # of 163 successes took <= 15 s; the 9 failures took ~30 s each.
             try:
-                await self.notify_ai_cache()
+                await asyncio.wait_for(self.notify_ai_cache(), NOTIFY_AI_CACHE_WAIT_S)
             except Exception as exc:
                 logger.info(f"set_mode: notify_ai_cache failed before Smart Energy Dispatch switch (switching anyway): {exc}")
 
