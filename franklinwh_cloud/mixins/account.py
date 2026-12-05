@@ -410,9 +410,22 @@ class AccountMixin:
 
         Parameters
         ----------
-        requestType : int
-            1 = Get example queries, 2 = Send query
+        requestType : int or str
+            1 = Get example queries, 2 = Send query. ``1`` and ``"1"`` are
+            the same.
+
+        Raises
+        ------
+        ValueError
+            If ``requestType`` is not 1 or 2.
+
+        Note
+        ----
+        ``hes-gateway/terminal/smartAssistant`` appears in no HAR in
+        ``hars/``; the app uses ``api-smart/terminal/askQuestion`` and
+        ``recommendQuestion``. The request shape here is unverified (AP-14).
         """
+        requestType = str(requestType)
         match requestType:
             case "1":
                 url = self.url_base + f"hes-gateway/terminal/smartAssistant?gatewayId={self.gateway}&requestType={requestType}"
@@ -428,6 +441,8 @@ class AccountMixin:
                 }
                 url = self.url_base + f"hes-gateway/terminal/smartAssistant?gatewayId={self.gateway}&requestType={requestType}&query={query}"
                 data = await self._post(url, payload=payload)
+            case _:
+                raise ValueError(f"smart_assistant: requestType must be 1 or 2, not {requestType!r}")
 
         return data
 
