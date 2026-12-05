@@ -46,7 +46,9 @@ def get_default_client_headers() -> dict:
     """
     return {
         "softwareversion": "APP2.4.1",
-        "optdevice": platform.node() or "unknown",
+        # A fixed name, never platform.node(): a machine name often holds the
+        # owner's name and would reach the vendor on every request.
+        "optdevice": "franklinwh-cloud",
         "optdevicename": "python",
         "optsource": "3",  # 3 = third-party
         "optsystemversion": f"Python/{platform.python_version()}",
