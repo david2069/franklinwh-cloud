@@ -21,6 +21,18 @@ def electric_date_key(data_type) -> str:
     return "dayTime" if int(data_type) == 1 else "startDate"
 
 
+
+def _solar_field(solar_have_vo: dict, runtime_data: dict, key: str):
+    """``key`` from solarHaveVo, or from runtimeData if solarHaveVo lacks it."""
+    if key in solar_have_vo:
+        return solar_have_vo[key]
+    return runtime_data.get(key)
+
+
+def _opt(value, cast):
+    """``cast(value)``, or None when the cloud sent null or nothing."""
+    return None if value is None else cast(value)
+
 class StatsMixin:
     """Runtime stats, power data, and status methods."""
 
@@ -313,10 +325,13 @@ class StatsMixin:
                 switch_3_state=smart_circuits[2] if len(smart_circuits) > 2 else 0,
                 effective_mode=effective_mode,
                 # APBox / MPPT config flags
-                mppt_en_flag=bool(runtimedata_v2.get("mpptEnFlag", False)),
-                mppt_export_en=int(runtimedata_v2.get("mpptExportEn", 0) or 0),
-                install_pv1_port=int(runtimedata_v2.get("installPv1Port", 0) or 0),
-                install_pv2_port=int(runtimedata_v2.get("installPv2Port", 0) or 0),
+                # These four are in solarHaveVo (getDeviceCompositeInfo schema and
+                # tests/results/LIVE_MODE_TRACE.txt); runtimeData is only a fallback.
+                # None = the cloud sent null or nothing, not "disabled".
+                mppt_en_flag=_opt(_solar_field(solarHaveVo, runtimedata_v2, "mpptEnFlag"), bool),
+                mppt_export_en=_opt(_solar_field(solarHaveVo, runtimedata_v2, "mpptExportEn"), int),
+                install_pv1_port=int(_solar_field(solarHaveVo, runtimedata_v2, "installPv1Port") or 0),
+                install_pv2_port=int(_solar_field(solarHaveVo, runtimedata_v2, "installPv2Port") or 0),
                 remote_solar_mode=int(solarHaveVo.get("remoteSolarMode", 0) or 0),
                 # Hardware install config (static site topology)
                 pv_split_ct_en=int(runtimedata_v2.get("pvSplitCtEn", 0) or 0),
