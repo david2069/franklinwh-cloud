@@ -296,7 +296,7 @@ if state == GridConnectionState.CONNECTED:
 
 elif state == GridConnectionState.OUTAGE:
     # Grid is down — switch to Emergency Backup to maximise reserve
-    await client.set_mode(EMERGENCY_BACKUP, soc=100)
+    await client.set_mode(EMERGENCY_BACKUP)   # until changed
     print("🚨 Grid outage detected — Emergency Backup activated")
 
 elif state == GridConnectionState.SIMULATED_OFF_GRID:
@@ -834,8 +834,10 @@ await client.set_mode(EMERGENCY_BACKUP, None, 1, SELF_CONSUMPTION, None)
 #                     workMode=3        soc  forever=1 nextMode=2   duration
 
 # 6. Switch to Emergency Backup — 2 hours, then revert to Self-Consumption
-await client.set_mode(EMERGENCY_BACKUP, None, 2, SELF_CONSUMPTION, 120)
-#                     workMode=3        soc  timed=2  nextMode=2    mins
+await client.set_mode(EMERGENCY_BACKUP, None, 0, SELF_CONSUMPTION, 120)
+#                     workMode=3        soc  timed=0  nextMode=2    mins
+# The app used flag 0 for 30–60 minutes and flag 2 for whole days (1440,
+# 4320); which one the server needs is unknown. Duration: 30–4320 minutes.
 
 # 7. Update backup reserve SoC to 20% for Self-Consumption mode
 await client.update_soc(requestedSOC=20, workMode=SELF_CONSUMPTION)
