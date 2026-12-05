@@ -130,12 +130,12 @@ class TestModeCommand:
         client = _mode_client()
         await mode_run(client, set_mode="sed")
         out = capsys.readouterr().out
-        assert "Setting mode to Smart Energy Dispatch..." in out
+        assert "→ Smart Energy Dispatch" in out
         assert client.set_mode.await_args.kwargs["requestedOperatingMode"] == 7
 
     async def test_set_tou_message_unchanged(self, capsys):
         await mode_run(_mode_client(), set_mode="tou")
-        assert "Setting mode to Time-Of-Use..." in capsys.readouterr().out
+        assert "→ Time-Of-Use" in capsys.readouterr().out
 
     async def test_unknown_mode_hint_lists_gateway_modes(self, capsys):
         client = _mode_client()
