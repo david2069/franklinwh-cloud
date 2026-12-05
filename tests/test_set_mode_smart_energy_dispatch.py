@@ -146,3 +146,27 @@ async def test_cli_mode_set_reaches_set_mode_7(arg):
     with patch("builtins.print"):
         await mode.run(client, set_mode=arg)
     assert client.set_mode.call_args.kwargs["requestedOperatingMode"] == 7
+
+
+@pytest.mark.asyncio
+async def test_slow_notify_is_cut_off_and_the_switch_still_goes(monkeypatch):
+    """notify_ai_cache() gets at most NOTIFY_AI_CACHE_WAIT_S (15 s), not 30 s."""
+    import asyncio
+    import time
+    from franklinwh_cloud.mixins import modes as modes_mod
+    monkeypatch.setattr(modes_mod, "NOTIFY_AI_CACHE_WAIT_S", 0.05)
+    c = _client()
+
+    async def _hang():
+        await asyncio.sleep(5)
+
+    c.notify_ai_cache = AsyncMock(side_effect=_hang)
+    t0 = time.monotonic()
+    assert await c.set_mode("sed") is True
+    assert time.monotonic() - t0 < 1
+    assert "workMode=7" in c._post.call_args[0][0]
+
+
+def test_notify_wait_is_15_seconds():
+    from franklinwh_cloud.mixins.modes import NOTIFY_AI_CACHE_WAIT_S
+    assert NOTIFY_AI_CACHE_WAIT_S == 15.0
