@@ -321,3 +321,68 @@ class TestGetStatsConditionalCalls:
 
         await mock_client.get_stats()
         assert mqtt_route.called
+
+
+class TestSolarHaveVoFlags:
+    """MPPT and PV-port flags come from result.solarHaveVo, and null stays None."""
+
+    @pytest.fixture
+    async def mock_client(self):
+        async with httpx.AsyncClient() as session:
+            c = Client.__new__(Client)
+            c.gateway = "TEST-GW-001"
+            c.snno = 0
+            c.url_base = "https://energy.franklinwh.com/"
+            c.token = "test-token"
+            c.session = session
+            c.fetcher = None
+            c.metrics = ClientMetrics()
+            c.rate_limiter = None
+            c.stale_cache = None
+            c.edge_tracker = None
+            c._not_grid_tied = False
+            from franklinwh_cloud.heartbeat import GatewayHeartbeat
+            c._heartbeat = GatewayHeartbeat("test-gateway", None)
+            yield c
+
+    async def _current(self, client, solar_have_vo, runtime=None):
+        respx.get(
+            "https://energy.franklinwh.com/hes-gateway/terminal/getDeviceCompositeInfo"
+        ).mock(return_value=httpx.Response(200, json={
+            "code": 200,
+            "result": {
+                "currentWorkMode": 1,
+                "runtimeData": {**SAMPLE_RUNTIME, "pro_load": [0, 0, 0], **(runtime or {})},
+                "solarHaveVo": solar_have_vo,
+            },
+        }))
+        return (await client.get_stats()).current
+
+    @respx.mock
+    async def test_reads_flags_from_solar_have_vo(self, mock_client):
+        cur = await self._current(mock_client, {
+            "mpptEnFlag": True, "mpptExportEn": 1,
+            "installPv1Port": 1, "installPv2Port": 1,
+        })
+        assert cur.mppt_en_flag is True
+        assert cur.mppt_export_en == 1
+        assert cur.install_pv1_port == 1
+        assert cur.install_pv2_port == 1
+
+    @respx.mock
+    async def test_null_mppt_flags_stay_none(self, mock_client):
+        cur = await self._current(mock_client, {"mpptEnFlag": None, "mpptExportEn": None})
+        assert cur.mppt_en_flag is None
+        assert cur.mppt_export_en is None
+
+    @respx.mock
+    async def test_disabled_is_false_not_none(self, mock_client):
+        cur = await self._current(mock_client, {"mpptEnFlag": False, "mpptExportEn": 0})
+        assert cur.mppt_en_flag is False
+        assert cur.mppt_export_en == 0
+
+    @respx.mock
+    async def test_falls_back_to_runtime_data(self, mock_client):
+        cur = await self._current(mock_client, {}, runtime={"mpptEnFlag": True, "installPv1Port": 1})
+        assert cur.mppt_en_flag is True
+        assert cur.install_pv1_port == 1

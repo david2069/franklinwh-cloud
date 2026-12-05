@@ -159,10 +159,10 @@ CURRENT_SCHEMA = {
     "remote_solar_pv1":         ("remoteSolar1Power",  "203/runtimeData",  "kW",    "APbox/MPPT"),
     "remote_solar_pv2":         ("remoteSolar2Power",  "203/runtimeData",  "kW",    "APbox/MPPT"),
     # APbox / MPPT config flags (NOT relays — firmware enable booleans)
-    "mppt_en_flag":             ("mpptEnFlag",          "203/runtimeData",  "bool",  "APbox/MPPT Flags"),
-    "mppt_export_en":           ("mpptExportEn",        "203/runtimeData",  "bool",  "APbox/MPPT Flags"),
-    "install_pv1_port":         ("installPv1Port",      "203/runtimeData",  "0/1",   "APbox/MPPT Flags"),
-    "install_pv2_port":         ("installPv2Port",      "203/runtimeData",  "0/1",   "APbox/MPPT Flags"),
+    "mppt_en_flag":             ("mpptEnFlag",          "203/solarHaveVo",  "bool",  "APbox/MPPT Flags"),
+    "mppt_export_en":           ("mpptExportEn",        "203/solarHaveVo",  "bool",  "APbox/MPPT Flags"),
+    "install_pv1_port":         ("installPv1Port",      "203/solarHaveVo",  "0/1",   "APbox/MPPT Flags"),
+    "install_pv2_port":         ("installPv2Port",      "203/solarHaveVo",  "0/1",   "APbox/MPPT Flags"),
     # Hardware install config (static site topology — set at install, rarely changes)
     "pv_split_ct_en":           ("pvSplitCtEn",         "203/runtimeData",  "0/1",   "Hardware Config"),
     "grid_split_ct_en":         ("gridSplitCtEn",       "203/runtimeData",  "0/1",   "Hardware Config"),

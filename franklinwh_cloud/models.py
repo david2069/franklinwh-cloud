@@ -252,10 +252,10 @@ class Current:
 
     # ── APbox / MPPT config flags ─────────────────────────────────────────────
     # Enable flags — these are NOT relays; they are firmware feature-enable booleans.
-    mppt_en_flag: bool = False        # runtimeData.mpptEnFlag     (aPower S only — DC Solar Inverter enabled)
-    mppt_export_en: int = 0           # runtimeData.mpptExportEn   (aPower S — export enable)
-    install_pv1_port: int = 0         # runtimeData.installPv1Port (PV port 1 installed: 1=yes)
-    install_pv2_port: int = 0         # runtimeData.installPv2Port (PV port 2 installed: 1=yes)
+    mppt_en_flag: bool | None = False  # solarHaveVo.mpptEnFlag     (aPower S only — DC Solar Inverter enabled; None = not reported)
+    mppt_export_en: int | None = 0     # solarHaveVo.mpptExportEn   (aPower S — export enable; None = not reported)
+    install_pv1_port: int = 0         # solarHaveVo.installPv1Port (PV port 1 installed: 1=yes)
+    install_pv2_port: int = 0         # solarHaveVo.installPv2Port (PV port 2 installed: 1=yes)
     remote_solar_mode: int = 0        # solarHaveVo.remoteSolarMode (aPBox remote solar mode)
 
     # ── Hardware install config ───────────────────────────────────────────────
