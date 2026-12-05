@@ -178,14 +178,14 @@ async def _switch_and_confirm(client, mode_val, kwargs, json_output):
         if json_output:
             print_json_output(out)
         else:
-            print_error(f"Refused by the cloud: {msg}")
+            print_error(f"Request refused: {msg}")
         return 1
 
     out["accepted"] = True
     if resp.get("code") == 176:
         out["queued_offline"] = True
     if not json_output:
-        label = "Queued (gateway offline)" if out.get("queued_offline") else "Accepted by the cloud"
+        label = "Request queued (gateway offline)" if out.get("queued_offline") else "Request accepted"
         print(_line(label, f"{t_acc:.1f} s"))
 
     seen, tou = None, None
@@ -215,7 +215,7 @@ async def _switch_and_confirm(client, mode_val, kwargs, json_output):
     if json_output:
         print_json_output(out)
     elif out["confirmed"]:
-        print(_line("Confirmed by the gateway",
+        print(_line("Confirmed",
                     f"{elapsed:.1f} s  (check {out['checks']} of {_CHECKS}{backup_note})"))
         print_success(f"Now in {target}")
     else:

@@ -40,8 +40,8 @@ class TestSwitchAndConfirm:
         out = capsys.readouterr().out
         assert code == 0
         assert "Switching mode: Self-Consumption → Emergency Backup (30 min, then Self-Consumption)" in out
-        assert "Accepted by the cloud" in out
-        assert "Confirmed by the gateway" in out and "check 1 of 3, timed" in out
+        assert "Request accepted" in out and "cloud" not in out
+        assert "Confirmed ..." in out and "check 1 of 3, timed" in out
         assert "Now in Emergency Backup" in out
         c.set_mode.assert_awaited_once()
 
@@ -67,7 +67,7 @@ class TestSwitchAndConfirm:
         code = await mode_run(c, set_mode="backup", duration=30)
         cap = capsys.readouterr()
         assert code == 1
-        assert "Refused by the cloud: Backup timing requires a minimum of 30 minutes." in cap.err
+        assert "Request refused: Backup timing requires a minimum of 30 minutes." in cap.err
         assert "✓" not in cap.out
         assert c.get_gateway_tou_list.await_count == 1   # no read-back after a refusal
 
@@ -87,7 +87,7 @@ class TestSwitchAndConfirm:
         c = _client(_tou(2), _tou(2), _tou(2), _tou(2),
                     reply={"code": 176, "message": "queued"})
         assert await mode_run(c, set_mode="tou") == 1
-        assert "Queued (gateway offline)" in capsys.readouterr().out
+        assert "Request queued (gateway offline)" in capsys.readouterr().out
 
     async def test_json(self, capsys):
         c = _client(_tou(2), _tou(1))
