@@ -139,6 +139,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Duration in minutes for Emergency Backup mode (0 for until changed, 30-4320)")
     sub_mode.add_argument("--resume-mode", dest="resume_mode", metavar="MODE",
                           help="Mode to switch to after duration expires (tou or self_consumption)")
+    sub_mode.add_argument("--force", action="store_true",
+                          help="With --set: send the switch even if the gateway is already in that mode")
 
     # tou
     sub_tou = subs.add_parser("tou", help="Time-of-Use schedule inspection and control")
@@ -496,7 +498,8 @@ async def async_main():
                                       set_mode=args.set_mode, soc=args.soc,
                                       duration=getattr(args, 'duration', None),
                                       resume_mode=getattr(args, 'resume_mode', None),
-                                      reserve_for=getattr(args, 'reserve_for', None))
+                                      reserve_for=getattr(args, 'reserve_for', None),
+                                      force=getattr(args, 'force', False))
                 if code:
                     sys.exit(code)
 

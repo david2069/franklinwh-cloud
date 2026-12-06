@@ -149,7 +149,7 @@ async def _active_work_mode(client):
     return (entry.get("workMode") if entry else None), r
 
 
-async def _switch_and_confirm(client, mode_val, kwargs, json_output):
+async def _switch_and_confirm(client, mode_val, kwargs, json_output, force=False):
     import asyncio
     import time
 
@@ -162,6 +162,19 @@ async def _switch_and_confirm(client, mode_val, kwargs, json_output):
     target = _mode_name(mode_val)
     out = {"from": _mode_name(before) if before is not None else None, "to": target,
            "accepted": False, "confirmed": False, "elapsed_s": None, "checks": 0}
+    # Already there: nothing to send. The mode was read anyway for the
+    # "from" line, so this costs no extra call. Emergency Backup is always
+    # sent (it may set a new timer), and so is a switch carrying --soc.
+    if (not force and before is not None and int(before) == int(mode_val)
+            and int(mode_val) != 3 and kwargs.get("requestedSOC") is None):
+        out.update(accepted=None, confirmed=True, already_in_mode=True,
+                   gateway_reports=target, elapsed_s=0.0)
+        if json_output:
+            print_json_output(out)
+        else:
+            print_success(f"Already in {target}, nothing sent")
+        return 0
+
     if not json_output:
         print(f"Switching mode: {_mode_name(before)} → {target}{_backup_text(kwargs)}")
 
@@ -228,7 +241,7 @@ async def _switch_and_confirm(client, mode_val, kwargs, json_output):
 
 async def run(client, *, json_output: bool = False, set_mode: str | None = None,
               soc: int | None = None, duration: int | None = None, resume_mode: str | None = None,
-              reserve_for: str | None = None):
+              reserve_for: str | None = None, force: bool = False):
     """Execute the mode command."""
 
     if reserve_for and not set_mode:
@@ -315,7 +328,7 @@ async def run(client, *, json_output: bool = False, set_mode: str | None = None,
             kwargs["reqnextWorkMode"] = None
 
 
-        return await _switch_and_confirm(client, mode_val, kwargs, json_output)
+        return await _switch_and_confirm(client, mode_val, kwargs, json_output, force=force)
 
     # Getting current mode — get_mode() chains several API calls and can be
     # fragile, so we catch failures and fall back to the lighter-weight
