@@ -91,6 +91,7 @@ franklinwh-cli mode [options]
 | `--for` | `MODE` | — | With --soc: change only this mode's reserve, without switching (tou, self, sed, ...) |
 | `--duration` | `MINS` | — | Duration in minutes for Emergency Backup mode (0 for until changed, 30-4320) |
 | `--resume-mode` | `MODE` | — | Mode to switch to after duration expires (tou or self_consumption) |
+| `--force` | flag | — | With --set: send the switch even if the gateway is already in that mode |
 
 ### tou
 
