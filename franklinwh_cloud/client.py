@@ -24,7 +24,7 @@ from .exceptions import (
     DeviceTimeoutException, GatewayOfflineException, InvalidOperatingMode,
     InvalidOperatingModeOption, UauthorizedRequest, BadRequestParsingError,
     InvalidTOUScheduleOption, FranklinWHTimeoutError, FranklinWHError,
-    InvalidResponseError,
+    InvalidResponseError, FranklinWHConnectionError,
 )
 # Operating Workand Run mode constants
 from franklinwh_cloud.const import RUN_STATUS, OPERATING_MODES, workModeType, TIME_OF_USE, SELF_CONSUMPTION, EMERGENCY_BACKUP
@@ -610,6 +610,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                     )
             except httpx.TimeoutException:
                 raise FranklinWHTimeoutError(url, 30)
+            except httpx.TransportError as e:
+                raise FranklinWHConnectionError(
+                    url, e, may_have_reached_server=not isinstance(e, httpx.ConnectError)
+                ) from e
 
             if resp.status_code == 429:
                 return self._rate_limited("POST", url, resp)
@@ -677,6 +681,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                 )
             except httpx.TimeoutException:
                 raise FranklinWHTimeoutError(url, 30)
+            except httpx.TransportError as e:
+                raise FranklinWHConnectionError(
+                    url, e, may_have_reached_server=not isinstance(e, httpx.ConnectError)
+                ) from e
 
             if resp.status_code == 429:
                 return self._rate_limited("GET", url, resp)
@@ -912,6 +920,8 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         """
         if isinstance(exc, FranklinWHTimeoutError):
             return "timeout"
+        if isinstance(exc, FranklinWHConnectionError):
+            return "network error"
         if isinstance(exc, InvalidResponseError) and exc.status_code in cls._NO_ANSWER_STATUS:
             return f"HTTP {exc.status_code}"
         return None

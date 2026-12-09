@@ -10,6 +10,7 @@ import logging
 from franklinwh_cloud.api import DEFAULT_URL_BASE
 from franklinwh_cloud.exceptions import (
     InvalidCredentialsException, AccountLockedException, LoginError, RateLimitedError,
+    FranklinWHTimeoutError, FranklinWHConnectionError,
 )
 
 logger = logging.getLogger(__name__)
@@ -108,13 +109,21 @@ class PasswordAuth(BaseAuth):
             "lang": "en_US",
             "type": login_type,
         }
-        async with httpx.AsyncClient(http2=True) as client:
-            res = await client.post(url, data=form, headers={"softwareversion": emulate_app_version}, timeout=30)
+        try:
+            async with httpx.AsyncClient(http2=True) as client:
+                res = await client.post(url, data=form, headers={"softwareversion": emulate_app_version}, timeout=30)
+        except httpx.TimeoutException as e:
+            raise FranklinWHTimeoutError(url, 30) from e
+        except httpx.TransportError as e:
+            raise FranklinWHConnectionError(
+                url, e, may_have_reached_server=not isinstance(e, httpx.ConnectError)
+            ) from e
         if res.status_code == 429:
             raise RateLimitedError(
                 "Login rate limited (HTTP 429)", retry_after=_retry_after(res),
             )
-        res.raise_for_status()
+        if res.status_code >= 400:
+            raise LoginError(f"Login failed: HTTP {res.status_code}", code=res.status_code)
         try:
             js = res.json()
         except ValueError as e:
