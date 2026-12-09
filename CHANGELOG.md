@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- **One login at a time, and none after a refused login (`DEF-REFRESH-NO-SINGLE-FLIGHT`)** — every request that got 401/10009 did its own full password login: 6 concurrent calls made 6 logins, and with a wrong password two poll passes made 12 failed logins, enough to risk the server's account lockout ("you still have N chances"). `refresh_token()` is now single-flight (an `asyncio.Lock`); a request whose token was already replaced by another call's login retries with the new token instead of logging in again. After `InvalidCredentialsException` or `AccountLockedException`, automatic logins stop: each call re-raises that error until `client.clear_login_block()` is called. An explicit `refresh_token()` with no argument still always logs in (unless blocked). Tests: `tests/test_refresh_single_flight.py` (+7).
 - **`led_light_settings("2", None)` is refused before sending (`DEF-LED-MISSING-RAISE`)** — it built `BadRequestParsingError` without raising it, so a set with no payload went out with `dataArea=None`. It now raises before any request. The method also printed its mode and payload to stdout on every call; that is now a DEBUG log of the mode only. Docstring corrected: `"1"` gets, `"2"` sets (it said 0/1). Tests: `tests/test_led_light_settings.py` (+4).
 
 ## [0.7.0] - 2026-12-09

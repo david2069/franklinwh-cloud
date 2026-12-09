@@ -297,6 +297,12 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         self.url_base = url_base
         self._login_follows_url_base()
         self.token = self.fetcher.info.get("token", "") if self.fetcher.info else ""
+        # DEF-REFRESH-NO-SINGLE-FLIGHT: one login at a time, and none after the
+        # server has refused the credentials (each failed login counts towards
+        # an account lockout).
+        import asyncio as _asyncio
+        self._refresh_lock = _asyncio.Lock()
+        self._login_blocked: Exception | None = None
         self.snno = 0
         self.info = self.fetcher.info
         self.metrics = ClientMetrics()
@@ -589,7 +595,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
 
         logger.debug(f"params={_redact_secrets(params)}")
 
+        sent = {"token": None}
+
         async def __post():
+            sent["token"] = self.token
             headers["loginToken"] = str(self.token)
             try:
                 if payload is not None:
@@ -623,7 +632,8 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         from franklinwh_cloud.metrics import instrumented_retry, extract_endpoint
         final_res = await instrumented_retry(
             self.metrics, extract_endpoint(url), "POST",
-            __post, lambda j: j.get("code") not in [401, 10009], self.refresh_token,
+            __post, lambda j: j.get("code") not in [401, 10009],
+            lambda: self.refresh_token(sent_with=sent["token"]),
         )
         
         if final_res.get("code") in [401, 10009]:
@@ -669,7 +679,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
 
         logger.debug(f"params={_redact_secrets(params)}")
 
+        sent = {"token": None}
+
         async def __get():
+            sent["token"] = self.token
             try:
                 resp = await self.session.get(
                     send_url, params=params, headers={"loginToken": str(self.token)},
@@ -690,7 +703,8 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         from franklinwh_cloud.metrics import instrumented_retry, extract_endpoint
         final_res = await instrumented_retry(
             self.metrics, extract_endpoint(url), "GET",
-            __get, lambda j: j.get("code") not in [401, 10009], self.refresh_token,
+            __get, lambda j: j.get("code") not in [401, 10009],
+            lambda: self.refresh_token(sent_with=sent["token"]),
             rate_limiter=self.rate_limiter,
             stale_cache=self.stale_cache,
         )
@@ -710,16 +724,45 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         if self.url_base != DEFAULT_URL_BASE and hasattr(self.fetcher, "url_base"):
             self.fetcher.url_base = self.url_base
 
-    async def refresh_token(self):
-        """Refresh the authentication token using the TokenFetcher."""
-        self.metrics.record_token_refresh()
-        self._login_follows_url_base()
-        self.token = await self.fetcher.get_token(force_refresh=True)
+    async def refresh_token(self, sent_with: str | None = None):
+        """Refresh the authentication token using the TokenFetcher.
+
+        Single-flight: concurrent callers wait on one login. A caller passes
+        ``sent_with``, the token its rejected request carried; if the token has
+        changed since, another call already logged in and this one returns
+        without a second login.
+
+        After the server refuses the credentials (``InvalidCredentialsException``
+        or ``AccountLockedException``) no further automatic login is tried: each
+        refresh re-raises that error until :meth:`clear_login_block` is called.
+        Repeated failed logins can lock the account.
+        """
+        async with self._refresh_lock:
+            if self._login_blocked is not None:
+                raise self._login_blocked
+            if sent_with is not None and self.token and self.token != sent_with:
+                return
+            self.metrics.record_token_refresh()
+            self._login_follows_url_base()
+            try:
+                self.token = await self.fetcher.get_token(force_refresh=True)
+            except (InvalidCredentialsException, AccountLockedException) as e:
+                self._login_blocked = e
+                logger.error(
+                    "Login refused (%s); automatic logins stopped to avoid locking "
+                    "the account. Fix the credentials, then call clear_login_block().",
+                    type(e).__name__,
+                )
+                raise
         # Telemetry: capture the backend echoed software version
         if getattr(self.fetcher, "info", None):
             sv = self.fetcher.info.get("_backend_software_version")
             if sv:
                 self.metrics._latest_backend_software_version = sv
+
+    def clear_login_block(self) -> None:
+        """Allow automatic logins again after a refused login (see refresh_token)."""
+        self._login_blocked = None
 
     def _apply_method_tracking(self) -> None:
         """Wrap all public async methods with Python-level call counters.
