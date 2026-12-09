@@ -138,23 +138,26 @@ class RateLimitedError(FranklinWHError):
         self.retry_after = retry_after
 
 
-class InvalidOperatingMode(BaseException):
+# These five derived from BaseException until 0.7.0, so `except Exception:`
+# in a caller (an HA integration, the bridge) didn't catch them and a rejected
+# request could end a whole asyncio task. They're ordinary errors.
+class InvalidOperatingMode(Exception):
     """Raised when the operating mode requested is invalid."""
 
 
-class InvalidOperatingModeOption(BaseException):
+class InvalidOperatingModeOption(Exception):
     """Raised when an operating mode option is invalid or missing."""
 
 
-class UauthorizedRequest(BaseException):
+class UauthorizedRequest(Exception):
     """Raised when the FranklinWH backend rejects the request."""
 
 
-class BadRequestParsingError(BaseException):
+class BadRequestParsingError(Exception):
     """Raised when the FranklinWH backend fails to parse the request."""
 
 
-class InvalidTOUScheduleOption(BaseException):
+class InvalidTOUScheduleOption(Exception):
     """Raised when the TOU schedule option is invalid."""
 
 
