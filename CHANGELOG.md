@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- **The gateway serial is redacted in non-JSON error messages (`DEF-SERIAL-IN-NONJSON-ERROR`)** — when the cloud returned an HTML error page (e.g. a CloudFront 504), the ERROR log line and the `InvalidResponseError` text carried the full URL, including `gatewayId=<serial>`. Both now use the redacted URL, and the logged body excerpt has that serial masked. Test: `tests/test_nonjson_error_redacted.py`.
 - **`led_light_settings("2", None)` is refused before sending (`DEF-LED-MISSING-RAISE`)** — it built `BadRequestParsingError` without raising it, so a set with no payload went out with `dataArea=None`. It now raises before any request. The method also printed its mode and payload to stdout on every call; that is now a DEBUG log of the mode only. Docstring corrected: `"1"` gets, `"2"` sets (it said 0/1). Tests: `tests/test_led_light_settings.py` (+4).
 
 ## [0.7.0] - 2026-12-09

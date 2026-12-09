@@ -231,6 +231,13 @@ async def retry(func, filter, refresh_func):
     return await func()
 
 
+
+def _serials_in(url) -> list[str]:
+    """Return the gatewayId/sn values in ``url``'s query (to scrub from text)."""
+    from urllib.parse import parse_qsl, urlsplit
+    q = dict(parse_qsl(urlsplit(str(url)).query))
+    return [v for k, v in q.items() if k.lower() in ("gatewayid", "sn")]
+
 class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMixin, AccountMixin, DiscoverMixin, ForceMixin, NetworkMixin):
 
     """Client for interacting with FranklinWH gateway API."""
@@ -511,14 +518,17 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         try:
             return resp.json()
         except Exception as e:
+            # The URL can carry gatewayId=<serial>: redact it in both the log
+            # and the exception text (DEF-SERIAL-IN-NONJSON-ERROR).
+            safe_url = _redact_url(url)
             body = resp.text[:500]
             logger.error(
-                f"{method} {url} returned non-JSON (HTTP {resp.status_code}): "
-                f"{body!r}"
+                f"{method} {safe_url} returned non-JSON (HTTP {resp.status_code}): "
+                f"{_scrub_serial(body, _serials_in(url))!r}"
             )
             raise InvalidResponseError(
                 f"{method} returned a non-JSON body (HTTP {resp.status_code}) "
-                f"from {url}: {e}",
+                f"from {safe_url}: {e}",
                 status_code=resp.status_code,
                 body=body,
             ) from e
