@@ -1,6 +1,6 @@
 """Helpers for interating with the FranklinWH Python Client Library"""
 
-__version__ = "0.6.5"
+__version__ = "0.7.0"
 
 from .client import Client
 from .wrapper import FranklinWHCloud
