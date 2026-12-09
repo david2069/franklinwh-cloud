@@ -283,16 +283,21 @@ class DevicesMixin:
         Parameters
         ----------
         mode : str
-            0 = Get settings, 1 = Set settings
+            "1" = get settings, "2" = set settings (as API_REFERENCE.md shows)
         dataArea : dict
-            Payload data
+            Payload for a set; ignored for a get.
+
+        Raises
+        ------
+        BadRequestParsingError
+            A set ("2") with no ``dataArea``, before anything is sent.
         """
-        print(f"mode = {mode}, payload = {dataArea}")
+        logger.debug(f"led_light_settings: mode={mode} on aGate {_mask_serial(self.gateway)}")
         if mode == "1":
             dataArea = {"opt": 0}
         elif mode == "2":
             if dataArea is None:
-                BadRequestParsingError("Missing payload")
+                raise BadRequestParsingError("led_light_settings: a set (mode \"2\") needs a dataArea payload")
 
         wire_payload = self._build_payload(MqttCmd.AESTHETICS, dataArea)  # cmdType 327
         data = (await self._mqtt_send(wire_payload))["result"]["dataArea"]
