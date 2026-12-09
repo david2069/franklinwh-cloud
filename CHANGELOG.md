@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **`led_light_settings("2", None)` is refused before sending (`DEF-LED-MISSING-RAISE`)** — it built `BadRequestParsingError` without raising it, so a set with no payload went out with `dataArea=None`. It now raises before any request. The method also printed its mode and payload to stdout on every call; that is now a DEBUG log of the mode only. Docstring corrected: `"1"` gets, `"2"` sets (it said 0/1). Tests: `tests/test_led_light_settings.py` (+4).
+
 ## [0.7.0] - 2026-12-09
 
 > **Behaviour changes to read before upgrading:** `set_mode(3)` (Emergency Backup) now defaults to "until changed" (flag 1) when no flag is given, validates the duration (30–4320 min; flag 1 refuses one) and raises `InvalidOperatingModeOption` before any request on a bad combination. Modes 1/2/7 no longer send `backupForeverFlag`. New: `set_mode(7)` (Smart Energy Dispatch). The library's own errors now all derive from `Exception`. `mode --set` now confirms by read-back and exits 1 when not confirmed.
