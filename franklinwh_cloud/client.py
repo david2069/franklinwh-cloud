@@ -505,7 +505,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         """Decode an API response body, tolerating the two non-JSON cases.
 
         1. An empty body. Some endpoints (e.g. smart circuit toggles) answer 200
-           with nothing at all; that is success.
+           with nothing at all; that is success. Only a 2xx is: an empty 500 is
+           an error (seen in HARs for ``obtainApowersInfo`` and
+           ``selectDeviceOverallInfo``), and an empty 401 is returned as
+           ``code: 401`` so the token is refreshed (DEF-EMPTY-BODY-ANY-STATUS-IS-SUCCESS).
         2. A body that is not JSON. The cloud sits behind CloudFront, which
            serves HTML error pages for 502/503/504 and WAF blocks. Previously
            this re-raised a bare ``json.JSONDecodeError`` and printed the whole
@@ -517,12 +520,27 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         InvalidResponseError
             If the body is present but is not JSON. Subclasses FranklinWHError,
             so existing ``except FranklinWHError`` guards now cover CDN failures.
+            Also raised for an empty body with a non-2xx status (other than
+            401), a JSON body that is not an object (DEF-NON-DICT-JSON-ATTRIBUTEERROR),
+            and an HTTP >= 400 whose JSON has no ``code`` field — the cloud's
+            Spring error body, ``{"status":500,"message":""}`` and similar, seen
+            44 times across the HARs (DEF-HTTP-STATUS-IGNORED-JSON-ERROR). A
+            JSON body that carries its own ``code`` is returned as before,
+            whatever the HTTP status.
         """
+        status = resp.status_code
         if not resp.text.strip():
-            return {"code": 200, "message": "success (empty body)",
-                    "result": {"dataArea": "{}"}}
+            if 200 <= status < 300:
+                return {"code": 200, "message": "success (empty body)",
+                        "result": {"dataArea": "{}"}}
+            if status == 401:
+                return {"code": 401, "message": "HTTP 401 (empty body)"}
+            raise InvalidResponseError(
+                f"{method} returned HTTP {status} with an empty body from {_redact_url(url)}",
+                status_code=status, body="",
+            )
         try:
-            return resp.json()
+            j = resp.json()
         except Exception as e:
             # The URL can carry gatewayId=<serial>: redact it in both the log
             # and the exception text (DEF-SERIAL-IN-NONJSON-ERROR).
@@ -538,6 +556,22 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                 status_code=resp.status_code,
                 body=body,
             ) from e
+        if not isinstance(j, dict):
+            raise InvalidResponseError(
+                f"{method} returned JSON that is not an object ({type(j).__name__}, "
+                f"HTTP {status}) from {_redact_url(url)}",
+                status_code=status, body=resp.text[:500],
+            )
+        if status >= 400 and "code" not in j:
+            if status == 401:
+                return {**j, "code": 401}
+            detail = j.get("message") or j.get("error") or ""
+            raise InvalidResponseError(
+                f"{method} returned HTTP {status} from {_redact_url(url)}"
+                + (f": {detail}" if detail else ""),
+                status_code=status, body=resp.text[:500],
+            )
+        return j
 
     async def _post(self, url, payload, params: dict = None, **kwargs):
 
