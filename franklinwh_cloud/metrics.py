@@ -555,9 +555,29 @@ def _is_rate_limited(res) -> bool:
     return isinstance(res, dict) and res.get("code") == 429
 
 
+def _cacheable(res) -> bool:
+    """Only a success is good data: body ``code`` 200 (54,540 of the HARs'
+    successful GETs; failures carry 401, 181, 4091…). A 429, a token error
+    still standing after the refresh, or a gateway error is never cached
+    (DEF-STALE-CACHE-KEYED-BY-ENDPOINT)."""
+    return isinstance(res, dict) and res.get("code") == 200
+
+
+def stale_cache_key(endpoint: str, url: str, params: dict | None) -> str:
+    """Cache key for one request: the endpoint name plus a short hash of the
+    URL path and query, so ``getPower(day=A)`` and ``getPower(day=B)`` never
+    answer for each other. Hashed so the serial in the query isn't exposed
+    by ``StaleDataCache.snapshot()``."""
+    import hashlib
+    path = url.split("?")[0]
+    q = "&".join(f"{k}={v}" for k, v in sorted((params or {}).items(), key=lambda kv: str(kv[0])))
+    return f"{endpoint}#{hashlib.sha1(f'{path}?{q}'.encode()).hexdigest()[:10]}"
+
+
 async def instrumented_retry(metrics, endpoint, method, func, filter_fn, refresh_fn,
                              rate_limiter: RateLimiter | None = None,
-                             stale_cache: StaleDataCache | None = None):
+                             stale_cache: StaleDataCache | None = None,
+                             cache_key: str | None = None):
     """Wrap retry() with metrics instrumentation.
 
     Parameters
@@ -578,10 +598,25 @@ async def instrumented_retry(metrics, endpoint, method, func, filter_fn, refresh
         Optional rate limiter for proactive throttling.
     stale_cache : StaleDataCache | None
         Optional cache for graceful degradation on errors.
+    cache_key : str | None
+        Key for ``stale_cache``; see :func:`stale_cache_key`. Defaults to
+        ``endpoint``.
     """
     import httpx
 
-    from franklinwh_cloud.exceptions import FranklinWHConnectionError
+    from franklinwh_cloud.exceptions import (
+        FranklinWHConnectionError, FranklinWHTimeoutError, InvalidResponseError,
+    )
+
+    key = cache_key or endpoint
+
+    def _stale(what):
+        if stale_cache is not None:
+            cached = stale_cache.get(key)
+            if cached is not None:
+                logger.warning(f"{what} on {endpoint} — returning cached data")
+                return cached
+        return None
 
     # Proactive rate limiting — wait if approaching limits
     if rate_limiter is not None:
@@ -598,8 +633,8 @@ async def instrumented_retry(metrics, endpoint, method, func, filter_fn, refresh
         if filter_fn(res):
             metrics.record_call(method, endpoint, elapsed)
             # Cache successful response
-            if stale_cache is not None and not _is_rate_limited(res):
-                stale_cache.store(endpoint, res)
+            if stale_cache is not None and _cacheable(res):
+                stale_cache.store(key, res)
             return res
 
         # Filter failed (401) — refresh and retry
@@ -612,32 +647,34 @@ async def instrumented_retry(metrics, endpoint, method, func, filter_fn, refresh
         elapsed2 = time.time() - t1
         metrics.record_call(method, endpoint, elapsed2)
         # Cache successful retry
-        if stale_cache is not None and not _is_rate_limited(res):
-            stale_cache.store(endpoint, res)
+        if stale_cache is not None and _cacheable(res):
+            stale_cache.store(key, res)
         return res
 
-    except httpx.TimeoutException:
-        elapsed = time.time() - t0
-        metrics.record_call(method, endpoint, elapsed)
+    except (httpx.TimeoutException, FranklinWHTimeoutError):
+        # _get/_post convert httpx timeouts to FranklinWHTimeoutError, so the
+        # httpx form alone never matched (DEF-STALE-CACHE-AND-METRICS-MISS-TIMEOUT).
+        metrics.record_call(method, endpoint, time.time() - t0)
         metrics.record_error("timeout")
-        # Try stale cache before raising
-        if stale_cache is not None:
-            cached = stale_cache.get(endpoint)
-            if cached is not None:
-                logger.warning(f"Timeout on {endpoint} — returning cached data")
-                return cached
+        cached = _stale("Timeout")
+        if cached is not None:
+            return cached
         raise
     except (httpx.ConnectError, FranklinWHConnectionError):
-        # _get/_post now raise FranklinWHConnectionError for network failures;
-        # catching it here keeps the stale-cache fallback working.
-        elapsed = time.time() - t0
-        metrics.record_call(method, endpoint, elapsed)
+        metrics.record_call(method, endpoint, time.time() - t0)
         metrics.record_error("network")
-        # Try stale cache before raising
-        if stale_cache is not None:
-            cached = stale_cache.get(endpoint)
+        cached = _stale("Network error")
+        if cached is not None:
+            return cached
+        raise
+    except InvalidResponseError as e:
+        # An HTML error page, an empty error body or a JSON error status.
+        metrics.record_call(method, endpoint, time.time() - t0)
+        server_side = (e.status_code or 0) >= 500
+        metrics.record_error("server_5xx" if server_side else "parse")
+        if server_side:
+            cached = _stale(f"HTTP {e.status_code}")
             if cached is not None:
-                logger.warning(f"Network error on {endpoint} — returning cached data")
                 return cached
         raise
     except (ValueError, KeyError):

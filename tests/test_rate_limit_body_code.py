@@ -69,5 +69,7 @@ async def test_429_is_not_stored_as_last_good_data():
     async with _client(tolerate_stale_data=True) as c:
         await c._get(GET_URL)
         await c._get(GET_URL)
-        cached = c.stale_cache.get("getDeviceCompositeInfo")
+        (key,) = c.stale_cache._cache          # one request → one key
+        assert key.startswith("getDeviceCompositeInfo#")
+        cached = c.stale_cache.get(key)
     assert cached is not None and cached["code"] == 200

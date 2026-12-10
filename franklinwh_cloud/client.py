@@ -770,13 +770,14 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
             self._check_canary_trap(url, json_resp, resp.headers)
             return json_resp
 
-        from franklinwh_cloud.metrics import instrumented_retry, extract_endpoint
+        from franklinwh_cloud.metrics import instrumented_retry, extract_endpoint, stale_cache_key
         final_res = await instrumented_retry(
             self.metrics, extract_endpoint(url), "GET",
             __get, lambda j: j.get("code") not in [401, 10009],
             lambda: self.refresh_token(sent_with=sent["token"]),
             rate_limiter=self.rate_limiter,
             stale_cache=self.stale_cache,
+            cache_key=stale_cache_key(extract_endpoint(url), send_url, params),
         )
         
         if final_res.get("code") in [401, 10009]:
