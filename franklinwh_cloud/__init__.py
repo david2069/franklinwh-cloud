@@ -12,6 +12,7 @@ from .exceptions import (
     InvalidOperatingModeOption, UauthorizedRequest, BadRequestParsingError,
     InvalidTOUScheduleOption, ForceSessionError, ForceVPPLockError, ForceSessionActiveError,
     FranklinWHError, LoginError, RateLimitedError, GatewaySelectionError,
+    FranklinWHTimeoutError, FranklinWHConnectionError, InvalidResponseError,
 )
 from .gateways import resolve_gateway, list_gateway_serials
 
@@ -56,6 +57,9 @@ __all__ = [
     "InvalidTOUScheduleOption",
     "ForceSessionError",
     "FranklinWHError",
+    "FranklinWHTimeoutError",
+    "FranklinWHConnectionError",
+    "InvalidResponseError",
     "ForceVPPLockError",
     "ForceSessionActiveError",
     "PasswordAuth",

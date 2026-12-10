@@ -25,7 +25,7 @@ import sys
 
 from franklinwh_cloud.client import Client
 from franklinwh_cloud.auth import PasswordAuth, LOGIN_TYPE_USER, LOGIN_TYPE_INSTALLER
-from franklinwh_cloud.exceptions import FranklinWHTimeoutError
+from franklinwh_cloud.exceptions import FranklinWHTimeoutError, FranklinWHConnectionError
 from franklinwh_cloud.cli_output import (
     configure_logging, disable_color, print_error, print_warning,
     print_header, print_kv, print_json_output, print_section,
@@ -655,6 +655,23 @@ async def async_main():
         else:
             print_error(f"⚠ API timeout after {e.timeout_s}s — check your network connection and try again.")
         print_error(f"  URL: {e.url}")
+        if args.verbose >= 2:
+            import traceback
+            traceback.print_exc()
+        sys.exit(EXIT_OUTCOME_UNKNOWN if readback else 1)
+    except FranklinWHConnectionError as e:
+        # A write whose connection dropped after sending may have applied,
+        # like a timeout; one that never connected can't have.
+        readback = _write_readback(args) if e.may_have_reached_server else None
+        if readback:
+            print_error(
+                "⚠ The connection failed after the request was sent. This command "
+                "changes the aGate, and the change may already have been applied. "
+                "Don't re-run it yet."
+            )
+            print_error(f"  Check first: {readback}")
+        else:
+            print_error(f"⚠ Network error — check your connection and try again. ({e})")
         if args.verbose >= 2:
             import traceback
             traceback.print_exc()
