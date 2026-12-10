@@ -161,8 +161,11 @@ class InvalidTOUScheduleOption(Exception):
     """Raised when the TOU schedule option is invalid."""
 
 
-class FranklinWHTimeoutError(Exception):
+class FranklinWHTimeoutError(FranklinWHError):
     """Raised when an API call exceeds the timeout threshold.
+
+    Subclasses :class:`FranklinWHError` (it was a plain ``Exception`` before
+    0.7.1), so ``except FranklinWHError`` guards cover timeouts too.
 
     Attributes
     ----------
@@ -177,6 +180,32 @@ class FranklinWHTimeoutError(Exception):
         self.timeout_s = timeout_s
         from franklinwh_cloud.log_redaction import _redact_url
         super().__init__(f"API request timed out after {timeout_s}s: {_redact_url(url)}")
+
+
+class FranklinWHConnectionError(FranklinWHError):
+    """Raised when a request fails at the network layer (DEF-HTTPX-ERRORS-ESCAPE-RAW).
+
+    Wraps any ``httpx.TransportError`` other than a timeout: connection
+    refused, DNS failure, connection reset, HTTP/2 protocol error. The httpx
+    error is chained as ``__cause__``.
+
+    Attributes
+    ----------
+    url : str
+        The URL requested (redacted in the message).
+    may_have_reached_server : bool
+        False only when the connection was never made (``httpx.ConnectError``),
+        so the request can't have been applied. True otherwise: a reset or
+        protocol error after sending means a write's outcome is unknown.
+    """
+
+    def __init__(self, url: str, error: BaseException, may_have_reached_server: bool = True):
+        self.url = url
+        self.may_have_reached_server = may_have_reached_server
+        from franklinwh_cloud.log_redaction import _redact_url
+        super().__init__(
+            f"Network error ({type(error).__name__}) on {_redact_url(url)}: {error}"
+        )
 
 
 class ForceSessionError(Exception):

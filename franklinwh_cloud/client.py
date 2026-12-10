@@ -24,7 +24,7 @@ from .exceptions import (
     DeviceTimeoutException, GatewayOfflineException, InvalidOperatingMode,
     InvalidOperatingModeOption, UauthorizedRequest, BadRequestParsingError,
     InvalidTOUScheduleOption, FranklinWHTimeoutError, FranklinWHError,
-    InvalidResponseError,
+    InvalidResponseError, FranklinWHConnectionError,
 )
 # Operating Workand Run mode constants
 from franklinwh_cloud.const import RUN_STATUS, OPERATING_MODES, workModeType, TIME_OF_USE, SELF_CONSUMPTION, EMERGENCY_BACKUP
@@ -230,6 +230,13 @@ async def retry(func, filter, refresh_func):
     await refresh_func()
     return await func()
 
+
+
+def _serials_in(url) -> list[str]:
+    """Return the gatewayId/sn values in ``url``'s query (to scrub from text)."""
+    from urllib.parse import parse_qsl, urlsplit
+    q = dict(parse_qsl(urlsplit(str(url)).query))
+    return [v for k, v in q.items() if k.lower() in ("gatewayid", "sn")]
 
 class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMixin, AccountMixin, DiscoverMixin, ForceMixin, NetworkMixin):
 
@@ -517,14 +524,17 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         try:
             return resp.json()
         except Exception as e:
+            # The URL can carry gatewayId=<serial>: redact it in both the log
+            # and the exception text (DEF-SERIAL-IN-NONJSON-ERROR).
+            safe_url = _redact_url(url)
             body = resp.text[:500]
             logger.error(
-                f"{method} {url} returned non-JSON (HTTP {resp.status_code}): "
-                f"{body!r}"
+                f"{method} {safe_url} returned non-JSON (HTTP {resp.status_code}): "
+                f"{_scrub_serial(body, _serials_in(url))!r}"
             )
             raise InvalidResponseError(
                 f"{method} returned a non-JSON body (HTTP {resp.status_code}) "
-                f"from {url}: {e}",
+                f"from {safe_url}: {e}",
                 status_code=resp.status_code,
                 body=body,
             ) from e
@@ -619,6 +629,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                     )
             except httpx.TimeoutException:
                 raise FranklinWHTimeoutError(url, 30)
+            except httpx.TransportError as e:
+                raise FranklinWHConnectionError(
+                    url, e, may_have_reached_server=not isinstance(e, httpx.ConnectError)
+                ) from e
 
             if resp.status_code == 429:
                 return self._rate_limited("POST", url, resp)
@@ -690,6 +704,10 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                 )
             except httpx.TimeoutException:
                 raise FranklinWHTimeoutError(url, 30)
+            except httpx.TransportError as e:
+                raise FranklinWHConnectionError(
+                    url, e, may_have_reached_server=not isinstance(e, httpx.ConnectError)
+                ) from e
 
             if resp.status_code == 429:
                 return self._rate_limited("GET", url, resp)
@@ -955,6 +973,8 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         """
         if isinstance(exc, FranklinWHTimeoutError):
             return "timeout"
+        if isinstance(exc, FranklinWHConnectionError):
+            return "network error"
         if isinstance(exc, InvalidResponseError) and exc.status_code in cls._NO_ANSWER_STATUS:
             return f"HTTP {exc.status_code}"
         return None

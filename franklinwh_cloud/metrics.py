@@ -564,6 +564,8 @@ async def instrumented_retry(metrics, endpoint, method, func, filter_fn, refresh
     """
     import httpx
 
+    from franklinwh_cloud.exceptions import FranklinWHConnectionError
+
     # Proactive rate limiting — wait if approaching limits
     if rate_limiter is not None:
         await rate_limiter.acquire()
@@ -608,7 +610,9 @@ async def instrumented_retry(metrics, endpoint, method, func, filter_fn, refresh
                 logger.warning(f"Timeout on {endpoint} — returning cached data")
                 return cached
         raise
-    except httpx.ConnectError:
+    except (httpx.ConnectError, FranklinWHConnectionError):
+        # _get/_post now raise FranklinWHConnectionError for network failures;
+        # catching it here keeps the stale-cache fallback working.
         elapsed = time.time() - t0
         metrics.record_call(method, endpoint, elapsed)
         metrics.record_error("network")

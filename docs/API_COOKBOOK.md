@@ -1895,7 +1895,8 @@ All library-specific exceptions inherit from `FranklinWHError`. Below are the pr
 
 | Exception Class | Cause | Resolution |
 |-----------------|-------|------------|
-| `FranklinWHTimeoutError` | Raw API unresponsive / Connection reset | Standard retry backoff. |
+| `FranklinWHTimeoutError` | No answer within 30 s. A *write* may still have applied: read back before re-sending. | Retry reads with backoff; check writes first. |
+| `FranklinWHConnectionError` | Network failure: refused, DNS, connection reset, HTTP/2 protocol error. `may_have_reached_server` is False only when the connection was never made. | As for a timeout. The httpx error is in `__cause__`. |
 | `DeviceTimeoutException` | Node-to-Cloud telemetry lost (`offlineReason` triggered). | Investigate Edge WiFi or wait for 4G cellular failover. |
 | `TokenExpiredException` | JWT session rotation required. | Invoke `client.login()` or `client.get_token()` to renew. |
 | `InvalidCredentialsException` | 401 Unauthorized (`Code 10009`). | Verify username/password or `LOGIN_TYPE` flag. |
