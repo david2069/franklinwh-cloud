@@ -232,6 +232,23 @@ async def retry(func, filter, refresh_func):
 
 
 
+def _json_shape(value, _depth=0):
+    """The structure of a decoded JSON value with every value replaced by its
+    type name: dict keys kept, a list shown as its length and the shape of its
+    first item. Strings, numbers and booleans never appear."""
+    if _depth > 12:
+        return "..."
+    if isinstance(value, dict):
+        # A key can itself be data (a map keyed by serial or id): mask any key
+        # with 6+ digits.
+        return {("<id>" if sum(c.isdigit() for c in str(k)) >= 6 else str(k)):
+                _json_shape(v, _depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return {"list_len": len(value),
+                "item": _json_shape(value[0], _depth + 1) if value else None}
+    return type(value).__name__
+
+
 def _serials_in(url) -> list[str]:
     """Return the gatewayId/sn values in ``url``'s query (to scrub from text)."""
     from urllib.parse import parse_qsl, urlsplit
@@ -960,8 +977,14 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                 # Automatically dump the alien structure to disk for survey mapping
                 dump_name = f"franklinwh_cloud_survey_dump_{int(time.time())}.json"
                 try:
+                    # Shape only (keys and value types), never values: the
+                    # payload can hold account names, addresses and serials,
+                    # and one dump with name fields was committed before
+                    # (DEF-CANARY-DUMPS-RAW-PAYLOAD). Keys are what a schema
+                    # survey needs.
                     with open(dump_name, "w", encoding="utf-8") as f:
-                        json.dump({"url": url, "version": detected_version, "payload": json_payload}, f, indent=2)
+                        json.dump({"url": _redact_url(url), "version": detected_version,
+                                   "shape": _json_shape(json_payload)}, f, indent=2)
                     logger.warning(f"🚨 Alien layout safely preserved to {dump_name} for OpenAPI inspection.")
                 except Exception as e:
                     logger.error(f"Failed to dump Canary payload: {e}")
