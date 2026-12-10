@@ -48,6 +48,13 @@ I considered making `FranklinWHTimeoutError` subclass `FranklinWHError`
 instead and rejected it. Every `except FranklinWHError` in the library would
 then start swallowing timeouts, and the callers haven't been audited for that.
 
+> **Superseded in 0.7.1 (`DEF-HTTPX-ERRORS-ESCAPE-RAW`):** the audit was done.
+> The library has three `except (..., FranklinWHError, ...)` sites, all in
+> `mixins/network.py`. Two already list `FranklinWHTimeoutError`. The third,
+> the scan in `switch_to_wifi()`, now treats a scan timeout like any other
+> scan failure (signal gate skipped, as its comment intends). So
+> `FranklinWHTimeoutError` now subclasses `FranklinWHError`.
+
 ### 3. `cli.py`: the timeout message depends on whether the command writes
 
 Add `_write_readback(args) -> str | None`. It returns a read-back hint when
