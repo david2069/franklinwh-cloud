@@ -6,7 +6,7 @@
 >
 > **What this header does:** It identifies the client as a known app version. Testing across versions `APP1.0.0` through `APP99.0.0` showed **identical responses** on all tested endpoints — the header does not appear to gate specific fields or alter payload structures in the current API. Its primary observed role is authentication token negotiation and likely server-side telemetry/analytics.
 >
-> **Schema drift detection:** The library runs a built-in canary trap (`Client._check_canary_trap`) that scans every response for a `softwareVersion` field and fires a warning + disk dump if a version newer than the certified baseline (`APP2.11.0`) is detected. This is the real mechanism for detecting upstream API changes. Always reference `docs/OPENAPI_GENERATOR.md` if payloads shift unexpectedly.
+> **Schema drift detection:** The library runs a built-in canary trap (`Client._check_canary_trap`) that scans every response for a `softwareVersion` field and fires a warning + a disk dump of the response's shape (keys and value types only, no values; URL redacted) if a version newer than the certified baseline (`APP2.11.0`) is detected. This is the real mechanism for detecting upstream API changes. Always reference `docs/OPENAPI_GENERATOR.md` if payloads shift unexpectedly.
 >
 > To override the header for a single diagnostic call: `franklinwh-cli fetch --app-version APP2.11.0 ...`
 > To set it globally: pass `emulate_app_version="APP2.11.0"` to `Client(...)` or `PasswordAuth(...)`.
