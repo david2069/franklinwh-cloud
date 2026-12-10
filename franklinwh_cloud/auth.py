@@ -159,11 +159,10 @@ class PasswordAuth(BaseAuth):
         return js["result"]
 
 def _retry_after(res) -> int:
-    """Seconds from a response's Retry-After header, or 30 when absent/invalid."""
-    try:
-        return int(res.headers.get("Retry-After", "30"))
-    except (TypeError, ValueError):
-        return 30
+    """Seconds from a response's Retry-After header, or 30 when absent/invalid,
+    capped to 0..RETRY_AFTER_MAX_S (DEF-RETRY-AFTER-UNCAPPED)."""
+    from franklinwh_cloud.metrics import clamp_retry_after
+    return clamp_retry_after(res.headers.get("Retry-After", "30"))
 
 
 # Backwards compatibility alias for older scripts and <= 0.3.0

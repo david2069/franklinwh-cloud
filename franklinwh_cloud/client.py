@@ -480,10 +480,11 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
         ``{"code": 429, "message": …, "result": None, "retry_after": N}``,
         the call is counted in metrics, and the rate limiter backs off.
         """
-        try:
-            retry_after = int(resp.headers.get("Retry-After", "30"))
-        except (TypeError, ValueError):
-            retry_after = 30
+        from franklinwh_cloud.metrics import clamp_retry_after, RETRY_AFTER_MAX_S
+        raw = resp.headers.get("Retry-After", "30")
+        retry_after = clamp_retry_after(raw)
+        if str(raw).strip() != str(retry_after) and retry_after in (0, RETRY_AFTER_MAX_S):
+            logger.warning(f"Retry-After {str(raw)[:40]!r} out of range; using {retry_after}s")
         self.metrics.record_rate_limit()
         if self.rate_limiter is not None:
             self.rate_limiter.record_429(retry_after)

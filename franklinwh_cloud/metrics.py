@@ -59,6 +59,22 @@ def get_default_client_headers() -> dict:
 # ── Rate Limiter ─────────────────────────────────────────────────────
 
 
+# Longest wait a Retry-After header can impose. The cloud's real values are
+# unknown (no 429 captured with a Retry-After); 5 minutes is ASSUMED long
+# enough to respect a genuine limit without one header parking a poller for
+# hours (DEF-RETRY-AFTER-UNCAPPED).
+RETRY_AFTER_MAX_S = 300
+
+
+def clamp_retry_after(seconds) -> int:
+    """Retry-After as a whole number of seconds in 0..RETRY_AFTER_MAX_S."""
+    try:
+        seconds = int(seconds)
+    except (TypeError, ValueError):
+        return 30
+    return max(0, min(seconds, RETRY_AFTER_MAX_S))
+
+
 class RateLimiter:
     """Client-side rate limiter using a sliding window.
 
@@ -167,8 +183,9 @@ class RateLimiter:
         self._day_count += 1
 
     def record_429(self, retry_after: int = 30):
-        """Record a 429 response and set backoff timer."""
-        self._retry_after_until = time.time() + retry_after
+        """Record a 429 response and set backoff timer (capped, see
+        RETRY_AFTER_MAX_S)."""
+        self._retry_after_until = time.time() + clamp_retry_after(retry_after)
 
     def snapshot(self) -> dict:
         """Return rate limiter state for diagnostics."""
