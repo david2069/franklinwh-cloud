@@ -669,7 +669,7 @@ class Client(StatsMixin, ModesMixin, TouMixin, StormMixin, PowerMixin, DevicesMi
                         resp = await self.session.post(url, headers=headers, params=params, json=payload, timeout=30)
                     else:
                         # payload already serialized or primitive
-                        resp = await self.session.post(url, headers=headers, params=params, data=str(payload), timeout=30)
+                        resp = await self.session.post(url, headers=headers, params=params, content=str(payload), timeout=30)
                 else:
                     headers.update({"Content-Type": "application/json"})
                     resp = await self.session.post(
