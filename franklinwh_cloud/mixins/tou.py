@@ -252,7 +252,8 @@ class TouMixin:
         params = {"showType": "1", "lang": "en_US"}
         data = await self._post(url, {}, params=params)
         if data["code"] != 200:
-            print(f"data = {data}")
+            # Code and message only: the response can carry account data.
+            logger.warning(f"get_gateway_tou_list: code {data.get('code')} - {data.get('message')}")
 
         # Overwrite the name of the operating mode if oldIndex == 3 and workMode == 1
         if isinstance(data, dict) and "result" in data and isinstance(data["result"], dict) and "list" in data["result"]:
@@ -921,7 +922,6 @@ class TouMixin:
                 else:
                     logger.debug(f"set_mode: Predfined schedule = {tou_predefined}")
                     detailVoList = tou_predefined_builtin.get(tou_predefined)
-                    print(tou_predefined_builtin)
 
             case "CUSTOM":
                 def is_valid_json(data):
