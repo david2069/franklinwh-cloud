@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Force-session audit timestamps are correct (`DEF-FORCE-AUDIT-TS-OFFSET`)** — `ForceAuditLog` wrote `ts` as `datetime.utcnow().timestamp()`, which reads a naive UTC time as local time, so every entry in `<gateway>_force_audit.jsonl` was off by the machine's UTC offset (11 h early in AEDT). It also raised a `DeprecationWarning` (Python plans to remove `utcnow`). Now `time.time()`. Entries already written keep the old offset; nothing in the library reads `ts` back. Test: `tests/test_force_state.py` (+1).
+
 ## [0.7.1] - 2026-12-11
 
 > **Behaviour changes to read before upgrading:** network failures now raise `FranklinWHConnectionError` and timeouts `FranklinWHTimeoutError`, both `FranklinWHError` subclasses (were raw httpx errors / a plain `Exception`). An empty or JSON error reply with HTTP ≥400 and no body `code` raises `InvalidResponseError` instead of reading as success. After a refused login, every call re-raises that error until `client.clear_login_block()`. Login HTTP errors raise `LoginError`. `Retry-After` is capped at 300 s. With `tolerate_stale_data=True`, the cache is per request and stores only `code` 200.
