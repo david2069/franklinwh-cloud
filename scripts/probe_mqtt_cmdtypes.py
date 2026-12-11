@@ -5,12 +5,17 @@ Built to test the cmdType 387/389 smart-circuit commands used by
 jkt628/franklinwh-python (probably from captures of different hardware)
 against this gateway. 311 and 353 are the commands this library already uses;
 they're the controls: if they answer and 387 doesn't, the gateway was online
-and 387 is what failed.
+and 387 is what failed. 203 (status) is read in the same run because its
+``pro_load`` and 311's ``SwNMode`` disagree in the HARs (8 pairs within 30 s,
+all 311 on / 203 off); one run gives every state source at the same moment.
 
 Safety:
-* **Reads only.** Every request's dataArea is exactly ``{"opt": 0}``, the
-  read form. It isn't configurable, and cmdTypes outside ``PROBES`` are
-  refused. Each command is sent once (read retry off), with a gap between.
+* **Reads only.** Each command's dataArea is fixed in ``PROBES``, never
+  taken from the command line: the read form the app sends (311 and 353
+  ``{"opt": 0}``, 291 and 1,245 captures; 203 ``{"opt": 1, "refreshData": 1}``,
+  935 captures, where ``opt`` 1 is still a read) or, for 387/389, the form the
+  fork sends (``{"opt": 0}``). cmdTypes outside ``PROBES`` are refused. Each
+  command is sent once (read retry off), with a gap between.
 * ASSUMED: an aGate ignores, or answers with an error, a read command it
   doesn't support. Expect a code 102 (no reply) taking about 30 s for those.
 
@@ -34,13 +39,13 @@ import sys
 import time
 
 PROBES = {
-    311: "smart circuits config (used by this library; control)",
-    353: "accessory loads / smart circuit power (used by this library; control)",
-    387: "smart circuits config (jkt628 fork; untested here)",
-    389: "smart circuits status (jkt628 fork; untested here)",
+    203: ("status incl. pro_load (used by this library; control)", {"opt": 1, "refreshData": 1}),
+    311: ("smart circuits config (used by this library; control)", {"opt": 0}),
+    353: ("accessory loads / smart circuit power (used by this library; control)", {"opt": 0}),
+    387: ("smart circuits config (jkt628 fork; untested here)", {"opt": 0}),
+    389: ("smart circuits status (jkt628 fork; untested here)", {"opt": 0}),
 }
-READ = {"opt": 0}
-DEFAULT_ORDER = (311, 387, 353, 389)
+DEFAULT_ORDER = (311, 203, 387, 353, 389)
 
 _MASK_KEY_PARTS = ("serial", "imei", "iccid", "mac", "phone", "user", "account",
                    "email", "order", "equip", "lat", "lon", "addr", "token")
@@ -97,10 +102,11 @@ async def probe(client, cmds, *, numbers=False, gap=3.0, sleep=asyncio.sleep):
     for n, cmd in enumerate(cmds):
         if n:
             await sleep(gap)
-        rec = {"cmdType": cmd, "label": PROBES[cmd], "sent": dict(READ)}
+        label, read = PROBES[cmd]
+        rec = {"cmdType": cmd, "label": label, "sent": dict(read)}
         t0 = time.monotonic()
         try:
-            res = await client._mqtt_send(client._build_payload(cmd, dict(READ)), read_only=True)
+            res = await client._mqtt_send(client._build_payload(cmd, dict(read)), read_only=True)
         except Exception as e:  # noqa: BLE001 — record every failure, keep probing
             rec.update(outcome="error", error_type=type(e).__name__,
                        code=getattr(e, "code", None) if isinstance(e, FranklinWHError) else None,
@@ -128,7 +134,7 @@ async def probe(client, cmds, *, numbers=False, gap=3.0, sleep=asyncio.sleep):
 def _parser():
     p = argparse.ArgumentParser(description="Read-only probe of sendMqtt cmdTypes (owner-run, live).")
     p.add_argument("--cmd", type=int, action="append", choices=sorted(PROBES),
-                   help="cmdType to probe (repeatable). Default: 311 387 353 389")
+                   help="cmdType to probe (repeatable). Default: 311 203 387 353 389")
     p.add_argument("--numbers", action="store_true",
                    help="include number/bool values (text and ID-like keys stay masked)")
     p.add_argument("--gap", type=float, default=3.0, help="seconds between commands (default 3)")

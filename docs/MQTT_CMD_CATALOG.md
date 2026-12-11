@@ -100,6 +100,14 @@ market, or an error in the fork are equally consistent. Third-party code is a
 hypothesis, not a citation — see
 [AP-14](https://github.com/david2069/franklinwh-cloud/blob/main/.agents/policies/evidence_standard.md).
 
+**Rechecked 2026-12-12:** still absent from 45 HAR files (4,123 `sendMqtt`
+calls; highest cmdType 353). The fork's author appears to be on US hardware
+(three circuits, 1 + 2 mergeable); this gateway is an older AU aGate X with
+older AU Smart Circuits, so absence here doesn't say 387 is wrong elsewhere.
+Tools: `scripts/probe_mqtt_cmdtypes.py` (owner-run, read-only: does this
+gateway answer 387/389, alongside 311/203/353 as controls) and
+`scripts/har_smart_circuit_state.py` (offline counts from the HARs).
+
 **What would settle it:** a capture from a current app session that touches
 Smart Circuits. If 387/389 are real and carry a structured schedule, they
 probably supersede 311 for this purpose and would resolve

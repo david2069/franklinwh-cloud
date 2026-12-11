@@ -54,10 +54,13 @@ def _run(fake, cmds, numbers):
 
 @pytest.mark.parametrize("numbers", [False, True])
 def test_reads_only_once_each_no_retry(numbers):
-    f = _Fake({311: REPLY_311, 387: REPLY_387, 353: {}, 389: {}})
-    _run(f, (311, 387, 353, 389), numbers)
-    assert [s[0] for s in f.sent] == [311, 387, 353, 389]
-    assert all(s[1] == {"opt": 0} and s[2] is True and s[3] == 0 for s in f.sent)
+    f = _Fake({311: REPLY_311, 203: {"pro_load": [0, 0, 0]}, 387: REPLY_387, 353: {}, 389: {}})
+    _run(f, probe_mod.DEFAULT_ORDER, numbers)
+    assert [s[0] for s in f.sent] == [311, 203, 387, 353, 389]
+    forms = {s[0]: s[1] for s in f.sent}
+    assert forms[203] == {"opt": 1, "refreshData": 1}          # app's read form (935 captures)
+    assert all(forms[c] == {"opt": 0} for c in (311, 353, 387, 389))
+    assert all(s[2] is True and s[3] == 0 for s in f.sent)
 
 
 def test_unlisted_cmdtype_refused_before_sending():
@@ -102,3 +105,39 @@ def test_errors_recorded_and_probing_continues():
     assert GW not in r387["message"]
     assert r389["code"] == 400
     assert r311["outcome"] == "answered"
+
+
+# ── scripts/har_smart_circuit_state.py (offline HAR counts) ──────────────────
+
+_HPATH = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "har_smart_circuit_state.py"
+_hspec = importlib.util.spec_from_file_location("har_smart_circuit_state", _HPATH)
+har_mod = importlib.util.module_from_spec(_hspec)
+_hspec.loader.exec_module(har_mod)
+
+
+def _entry(t, cmd, area, reply):
+    return {"startedDateTime": f"2026-09-18T12:00:{t:02d}Z",
+            "request": {"url": "https://x/hes-gateway/terminal/sendMqtt",
+                        "postData": {"text": json.dumps({"cmdType": cmd, "dataArea": area})}},
+            "response": {"content": {"text": json.dumps(
+                {"code": 200, "result": {"dataArea": json.dumps(reply)}})}}}
+
+
+def test_har_tool_counts(tmp_path, capsys):
+    read = {"Sw1Mode": 1, "Sw1ProLoad": 1, "Sw2Mode": 0, "Sw2ProLoad": 0,
+            "Sw3Mode": 1, "Sw3ProLoad": 0, "Sw1Name": "Pool pump"}
+    write = {"opt": 1, "SwMerge": 0, "Sw1MsgType": 1, "Sw1Mode": 1, "Sw1ProLoad": 0,
+             "Sw2MsgType": 0, "Sw3MsgType": 0}
+    har = {"log": {"entries": [
+        _entry(1, 311, {"opt": 0}, read),
+        _entry(5, 203, {"opt": 1, "refreshData": 1}, {"pro_load": [1, 0, 0]}),
+        _entry(9, 311, write, {"result": 0}),
+    ]}}
+    (tmp_path / "a.har").write_text(json.dumps(har))
+    r = har_mod.analyse(str(tmp_path))
+    assert r["writes"] == {(1, 1, 1, 0): 1}
+    assert r["reads"][(1, 1, 1)] == 1 and r["reads"][(3, 1, 0)] == 1
+    assert r["pairs"] == {((1, 0, 1), (1, 0, 0)): 1}
+    har_mod.main([str(tmp_path)])
+    out = capsys.readouterr().out
+    assert "Pool pump" not in out and "387/389 present: False" in out
