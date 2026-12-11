@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-11
+
+> **Upgrade from 0.7.1 if you run a long-lived client:** 0.7.1 cached every distinct successful GET forever, even with `tolerate_stale_data=False`. No API or behaviour change otherwise.
+
 ### Fixed
 - **The stale-data cache no longer grows without bound (`DEF-STALE-CACHE-UNBOUNDED`)** — every client stored each distinct successful GET, even with `tolerate_stale_data=False` (the cache was never read but still filled), and nothing was evicted. Since 0.7.1 keys are per request, so a long-running poller asking for a different date each time grew forever. Now a disabled cache stores nothing, expired entries are dropped on each store, and at most `StaleDataCache.MAX_ENTRIES` (256) are kept, oldest dropped first. `EdgeTracker.transitions` keeps the last 50 (the `edge_transitions` total is still counted). **Regression in 0.7.1 (#88).** Tests: `tests/test_stale_cache_bounded.py` (+5).
 - **Force-session audit timestamps are correct (`DEF-FORCE-AUDIT-TS-OFFSET`)** — `ForceAuditLog` wrote `ts` as `datetime.utcnow().timestamp()`, which reads a naive UTC time as local time, so every entry in `<gateway>_force_audit.jsonl` was off by the machine's UTC offset (11 h early in AEDT). It also raised a `DeprecationWarning` (Python plans to remove `utcnow`). Now `time.time()`. Entries already written keep the old offset; nothing in the library reads `ts` back. Test: `tests/test_force_state.py` (+1).
