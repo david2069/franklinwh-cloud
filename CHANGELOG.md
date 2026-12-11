@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **`status` shows each aPower's power in kW (`DEF-STATUS-APOWER-UNIT`)** — the per-aPower line printed `fhpPower` with a `W` label (`Power: -3.091W`), but the value is kW: it matches `p_fhp` across 852 HAR samples (median ratio 1.0). Now `Power: -3.1 kW`, one decimal like Power Flow. Display only; `--json` unchanged. Tests: `tests/test_status_apower_unit.py` (+3).
+
 ## [0.7.1] - 2026-12-11
 
 > **Behaviour changes to read before upgrading:** network failures now raise `FranklinWHConnectionError` and timeouts `FranklinWHTimeoutError`, both `FranklinWHError` subclasses (were raw httpx errors / a plain `Exception`). An empty or JSON error reply with HTTP ≥400 and no body `code` raises `InvalidResponseError` instead of reading as success. After a refused login, every call re-raises that error until `client.clear_login_block()`. Login HTTP errors raise `LoginError`. `Retry-After` is capped at 300 s. With `tolerate_stale_data=True`, the cache is per request and stores only `code` 200.

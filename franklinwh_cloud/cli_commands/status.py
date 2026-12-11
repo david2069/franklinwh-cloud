@@ -13,6 +13,17 @@ logger = logging.getLogger(__name__)
 
 
 
+def _apower_detail(soc, pwr, bms_desc) -> str:
+    """One aPower's line. ``fhpPower`` is in kW, like ``p_fhp``: the two match
+    across 852 HAR samples (median ratio 1.0). It was labelled W
+    (DEF-STATUS-APOWER-UNIT)."""
+    try:
+        power = f"{float(pwr):.1f} kW"
+    except (TypeError, ValueError):
+        power = f"{pwr} kW"
+    return f"SoC: {soc}%  Power: {power}  {bms_desc}".rstrip()
+
+
 async def run(client, *, json_output: bool = False):
     """Execute the status command."""
     stats = await client.get_stats()
@@ -199,7 +210,7 @@ async def run(client, *, json_output: bool = False):
             bms = bmss[i] if i < len(bmss) else 0
             bms_desc = BMS_STATE.get(int(bms), "Unknown") if bms else ""
             sn_short = sn[-6:] if len(str(sn)) > 6 else sn
-            print_kv(f"aPower {sn_short}", f"SoC: {soc}%  Power: {pwr}W  {bms_desc}")
+            print_kv(f"aPower {sn_short}", _apower_detail(soc, pwr, bms_desc))
 
     # Connectivity
     print_section("📡", "Connectivity")
