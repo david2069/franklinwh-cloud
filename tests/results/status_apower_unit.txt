@@ -15,19 +15,10 @@
 ........................................................................ [ 74%]
 ........................................................................ [ 79%]
 ........................................................................ [ 84%]
-............................................................F........... [ 88%]
+........................................................................ [ 88%]
 ........................................................................ [ 93%]
 ........................................................................ [ 98%]
 .................                                                        [100%]
-=================================== FAILURES ===================================
-____________________________ test_small_power_in_kw ____________________________
-
-    def test_small_power_in_kw():
->       assert "Power: 0.3 kW" in _apower_detail(50, 0.25, "")
-E       AssertionError: assert 'Power: 0.3 kW' in 'SoC: 50%  Power: 0.2 kW'
-E        +  where 'SoC: 50%  Power: 0.2 kW' = _apower_detail(50, 0.25, '')
-
-tests/test_status_apower_unit.py:15: AssertionError
 =============================== warnings summary ===============================
 tests/test_force_mixin.py::test_force_charge_activate
 tests/test_force_mixin.py::test_force_discharge_vpp_clamp
@@ -37,6 +28,4 @@ tests/test_force_state.py::test_force_audit_log
     "ts": datetime.utcnow().timestamp(),
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-=========================== short test summary info ============================
-FAILED tests/test_status_apower_unit.py::test_small_power_in_kw - AssertionEr...
-1 failed, 1456 passed, 39 deselected, 4 warnings in 7.33s
+1457 passed, 39 deselected, 4 warnings in 6.80s

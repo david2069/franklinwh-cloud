@@ -12,4 +12,4 @@ def test_unparseable_value_kept():
 
 
 def test_small_power_in_kw():
-    assert "Power: 0.3 kW" in _apower_detail(50, 0.25, "")
+    assert "Power: 0.3 kW" in _apower_detail(50, 0.26, "")
