@@ -169,6 +169,44 @@ revisions.
 "Smart Circuits V2" product generation, or is North-America-only. The SKU split
 makes it plausible. It does not make it true.
 
+### Owner hypothesis and evidence, 2026-12-12
+
+**Hypothesis (owner, ASSUMED):** the smart-circuit command set is
+model-specific. The official app reads the aGate's model and sends the
+commands that model understands: 311 on this AU aGate X with older AU Smart
+Circuits, possibly 387/389 on the newer US hardware jkt628/franklinwh-python
+was written against. Every third-party library is reverse-engineered from
+app traffic on its author's own hardware, so each can be right for that
+hardware and wrong for another.
+
+What the captures show (45 HAR files, owner's account):
+
+| Observation | Count | Label |
+|---|---|---|
+| `sysHdVersion` 102 (aGate X-01-AU) in responses | 2,629 | CONFIRMED |
+| App calls `getDeviceInfoV2` (carries `sysHdVersion`) within 20 s before its first 311 | 14 of 25 sessions with a 311 | OBSERVED |
+| Smart Circuits listed as `accessoryType` 4 in `getAccessoryList` | 149 | CONFIRMED |
+| App sends 387/389 | 0 of 4,123 `sendMqtt` calls | CONFIRMED |
+| Gateway answers a 387/389 read (`{"opt":0}`) | no answer in 30 s, both; 311/203/353 answered in the same run | OBSERVED, n=1 (`scripts/probe_mqtt_cmdtypes.py`) |
+
+This is consistent with the hypothesis, not proof of it: the app reading the
+model before a 311 doesn't show it *chooses* 311 because of the model. That
+needs a capture from the app on different hardware (a US unit, or newer Smart
+Circuits) showing a different command for the same action.
+
+It also answers part of "probe and fall back" below for the **cloud** path:
+an unsupported read isn't rejected, it just gets no answer, so a fallback costs
+a 30 s timeout each time and can't tell "unsupported" from "gateway slow".
+That makes probing a poor default; observed support or explicit opt-in is
+preferred.
+
+**About emulators.** `franklinwh-gateway-emulator` (and any emulator we build)
+behaves the way it has been told to. Agreement with it shows our code is
+consistent with our assumptions, not that hardware behaves that way; where the
+assumptions are wrong, the emulator is wrong too. Each emulated rule should
+carry its evidence label and count, and ASSUMED behaviour (e.g. a 387/389
+profile from third-party code) stays behind an explicit opt-in.
+
 ### How to support both
 
 The rule that matters: **do not key protocol selection off `sysHdVersion`.**
