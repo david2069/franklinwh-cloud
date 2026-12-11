@@ -117,3 +117,16 @@ def test_vpp_detection():
         vpp_min_soc=5
     )
     assert vpp3.is_locked
+
+
+def test_force_audit_ts_is_epoch_now(tmp_path):
+    """DEF-FORCE-AUDIT-TS-OFFSET: ts was datetime.utcnow().timestamp(), off by
+    the local UTC offset (-11 h in AEDT), and deprecated."""
+    import time
+    import warnings
+    audit = ForceAuditLog(tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        audit.log("GW123", "SESSION_STARTED", "uuid1", {})
+    ts = json.loads((tmp_path / "GW123_force_audit.jsonl").read_text())["ts"]
+    assert abs(ts - time.time()) < 5

@@ -1,8 +1,8 @@
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass, asdict
-from datetime import datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -181,7 +181,10 @@ class ForceAuditLog:
         """Appends a single JSONL audit entry."""
         log_path = self._state_dir / f"{gateway_id}_force_audit.jsonl"
         entry = {
-            "ts": datetime.utcnow().timestamp(),
+            # Epoch seconds. Was datetime.utcnow().timestamp(), which reads a
+            # naive UTC time as local, so ts was off by the UTC offset
+            # (DEF-FORCE-AUDIT-TS-OFFSET).
+            "ts": time.time(),
             "event": event,
             "session_id": session_id,
             "gateway_id": gateway_id,
