@@ -224,16 +224,31 @@ class StaleDataCache:
         Whether to serve stale data on failure.
     """
 
+    # Most entries kept. Keys are per request (stale_cache_key), so a poller
+    # asking for a new date each day would otherwise grow without bound
+    # (DEF-STALE-CACHE-UNBOUNDED). Oldest entries are dropped first.
+    MAX_ENTRIES = 256
+
     def __init__(self, max_age_s: float = 300, enabled: bool = True):
         self.max_age_s = max_age_s
         self.enabled = enabled
-        self._cache: dict[str, tuple[float, object]] = {}  # endpoint -> (timestamp, data)
+        self._cache: dict[str, tuple[float, object]] = {}  # key -> (timestamp, data)
         self.hits: int = 0
         self.misses: int = 0
 
     def store(self, endpoint: str, data: object) -> None:
-        """Cache a successful response."""
-        self._cache[endpoint] = (time.time(), data)
+        """Cache a successful response. Does nothing when disabled: a cache
+        that is never read must not hold every response (DEF-STALE-CACHE-UNBOUNDED)."""
+        if not self.enabled:
+            return
+        now = time.time()
+        self._cache.pop(endpoint, None)          # re-insert as newest
+        self._cache[endpoint] = (now, data)
+        if self.max_age_s > 0:
+            for k in [k for k, (ts, _) in self._cache.items() if now - ts > self.max_age_s]:
+                del self._cache[k]
+        while len(self._cache) > self.MAX_ENTRIES:
+            del self._cache[next(iter(self._cache))]   # oldest first
 
     def get(self, endpoint: str) -> object | None:
         """Retrieve cached data if available and not expired.
@@ -306,7 +321,10 @@ class EdgeTracker:
         self.cache_misses: int = 0
         self.current_pop: str | None = None
         self.pop_counts: dict[str, int] = {}          # pop -> count
-        self.transitions: list[dict] = []              # [{from, to, at}]
+        # Last 50 only; the total is counted separately (DEF-STALE-CACHE-UNBOUNDED:
+        # this list grew by one per PoP change for the life of the client).
+        self.transitions: deque = deque(maxlen=50)     # [{from, to, at}]
+        self.transition_count: int = 0
         self._distribution_ids: set[str] = set()       # unique CF distributions
         self._last_cf_id: str | None = None
         self._last_response_headers: dict | None = None  # last full response headers
@@ -348,6 +366,7 @@ class EdgeTracker:
 
             # Detect edge transition (failover)
             if self.current_pop and self.current_pop != pop:
+                self.transition_count += 1
                 self.transitions.append({
                     "from": self.current_pop,
                     "to": pop,
@@ -382,8 +401,8 @@ class EdgeTracker:
                 if self.total_requests > 0 else "n/a"
             ),
             "pop_distribution": dict(self.pop_counts),
-            "edge_transitions": len(self.transitions),
-            "transition_log": self.transitions[-10:],  # last 10
+            "edge_transitions": self.transition_count,
+            "transition_log": list(self.transitions)[-10:],  # last 10
             "distribution_ids": list(self._distribution_ids),
             "last_cf_trace_id": self._last_cf_id,
         }
