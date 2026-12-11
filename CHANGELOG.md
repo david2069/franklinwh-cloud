@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Merged smart circuits 1 + 2 are switched together (`DEF-SC-MERGED-NO-GUARD`)** — when the gateway reports `SwMerge` 1 (circuits 1 and 2 wired as one 240 V load), every smart-circuit setter changed only the circuit named, so `set_smart_circuit_state(1, True)` left circuit 2 off and the pair half on. Any change to circuit 1 or 2 (on/off, mode, SoC cut-off, load limit, schedule) is now written to both in the same request, with an INFO log saying so. Circuit 3 and unmerged gateways are unchanged. Same approach as aanon4/franklinwh and npds188/homeassistant-franklinwh-local; richo/franklinwh-python refuses instead. ASSUMED: `SwMerge` is 0 in all 48 captured app writes, so no merged system has been seen. Tests: `tests/test_sc_merged_circuits.py` (+7).
+
 ## [0.7.2] - 2026-12-11
 
 > **Upgrade from 0.7.1 if you run a long-lived client:** 0.7.1 cached every distinct successful GET forever, even with `tolerate_stale_data=False`. No API or behaviour change otherwise.
