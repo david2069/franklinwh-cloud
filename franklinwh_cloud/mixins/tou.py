@@ -53,6 +53,7 @@ from franklinwh_cloud.const.test_fixtures import (
     power_home_only, charge_from_solar, self_schedule, custom_schedule,
 )
 from franklinwh_cloud.exceptions import (
+    FranklinWHError,
     InvalidTOUScheduleOption,
     FranklinWHTimeoutError,
 )
@@ -307,6 +308,29 @@ class TouMixin:
         params = {"gatewayId": self.gateway, "lang": "EN_US"}
         data = await self._get(url, params=params)
         return data
+
+    async def _read_tou_detail_for_save(self):
+        """Read the current TOU detail for ``set_tou_schedule``, or raise.
+
+        The save rebuilds the whole tariff from this read, so a failed read
+        must stop it before anything is sent (DEF-TOU-FAILED-READ-OVERWRITES).
+        Timeouts and network errors propagate as raised. A reply whose
+        ``code`` isn't 200, or whose ``result`` isn't an object, raises
+        :class:`FranklinWHError`. All 678 captured replies were code 200 with
+        an object result. A code-200 reply with no template or seasons is
+        still accepted (ASSUMED: a gateway with no tariff set up yet).
+        """
+        res = await self.get_tou_dispatch_detail()
+        code = res.get("code") if isinstance(res, dict) else None
+        result = res.get("result") if isinstance(res, dict) else None
+        if code != 200 or not isinstance(result, dict):
+            message = res.get("message") if isinstance(res, dict) else None
+            raise FranklinWHError(
+                f"set_tou_schedule: could not read the current TOU schedule "
+                f"(code {code}: {message}); nothing was saved",
+                code=code,
+            )
+        return res
 
     async def backup_tou_schedule(self, filename=None, payload=None):
         """Write the TOU Schedule to a backup file.
@@ -778,8 +802,8 @@ class TouMixin:
                 raise InvalidTOUScheduleOption(f"Invalid TOU mode requested: {touMode}")
 
         logger.debug(f"set_tou_schedule: Preparing to set TOU schedule mode '{touMode}' for aGate {_mask_serial(self.gateway)}")
-        res = await self.get_tou_dispatch_detail()
-        template = (res.get("result") or {}).get("template", None)
+        res = await self._read_tou_detail_for_save()
+        template = res["result"].get("template", None)
 
         saveTOUdispatch_template = None
         null = 'null'
@@ -1123,24 +1147,23 @@ class TouMixin:
         existing_day_types = None  # list of dayTypeVoList entries
         existing_blocks = None     # detailVoList from first day type
 
-        try:
-            existing = await self.get_tou_dispatch_detail()
-            existing_strategies = ((existing.get("result") or {}).get("strategyList") or [])
-            if existing_strategies:
-                # Preserve full season structure
-                existing_seasons = existing_strategies
+        # A failed read raises (DEF-TOU-FAILED-READ-OVERWRITES): saving
+        # "defaults" here would replace the whole tariff with zero rates.
+        existing = await self._read_tou_detail_for_save()
+        existing_strategies = (existing["result"].get("strategyList") or [])
+        if existing_strategies:
+            # Preserve full season structure
+            existing_seasons = existing_strategies
 
-                # Preserve day types and rates from first season
-                existing_dt_list = (existing_strategies[0].get("dayTypeVoList") or [])
-                if existing_dt_list:
-                    existing_day_types = existing_dt_list
-                    # Extract rates from first day type
-                    for field in self._ALL_RATE_FIELDS:
-                        existing_rates[field] = existing_dt_list[0].get(field, 0)
-                    # Extract existing schedule blocks
-                    existing_blocks = (existing_dt_list[0].get("detailVoList") or [])
-        except Exception:
-            logger.warning("set_tou_schedule: Could not read existing config — using defaults")
+            # Preserve day types and rates from first season
+            existing_dt_list = (existing_strategies[0].get("dayTypeVoList") or [])
+            if existing_dt_list:
+                existing_day_types = existing_dt_list
+                # Extract rates from first day type
+                for field in self._ALL_RATE_FIELDS:
+                    existing_rates[field] = existing_dt_list[0].get(field, 0)
+                # Extract existing schedule blocks
+                existing_blocks = (existing_dt_list[0].get("detailVoList") or [])
 
         # ── Build rate values: existing → overridden by user rates ──
         rate_values = {field: existing_rates.get(field, 0) for field in self._ALL_RATE_FIELDS}

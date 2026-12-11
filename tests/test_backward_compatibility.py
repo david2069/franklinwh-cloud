@@ -31,6 +31,7 @@ def mock_client_internals():
     
     # Mocks for set_tou_schedule
     client.get_tou_dispatch_detail = AsyncMock(return_value={
+        "code": 200,  # real replies always carry it (678/678 HAR samples)
         "result": {
             "template": {
                 "id": 1, "electricCompany": "", "name": "test", "workMode": 1, 
