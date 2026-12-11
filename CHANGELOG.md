@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **`set_tou_schedule` saves nothing when it can't read the current tariff (`DEF-TOU-FAILED-READ-OVERWRITES`)** — the save rebuilds the whole tariff from two reads of `getTouDispatchDetail`. If the second read failed (timeout, network error, error code), the error was logged as "using defaults" and the save went ahead with one season covering all 12 months and every rate at 0; an error code on the first read went unchecked the same way. Now a timeout or network error is raised as it is, and a reply whose `code` isn't 200 or whose `result` isn't an object raises `FranklinWHError` ("nothing was saved") — before any write. All 678 captured replies were code 200 with an object result. Unchanged: a successful read, including one with no template or seasons (ASSUMED first-setup case), saves as before; no extra calls. Tests: `tests/test_tou_failed_read_no_save.py` (+13).
+
 ## [0.7.2] - 2026-12-11
 
 > **Upgrade from 0.7.1 if you run a long-lived client:** 0.7.1 cached every distinct successful GET forever, even with `tolerate_stale_data=False`. No API or behaviour change otherwise.
