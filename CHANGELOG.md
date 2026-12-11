@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **Force-session audit timestamps are correct (`DEF-FORCE-AUDIT-TS-OFFSET`)** — `ForceAuditLog` wrote `ts` as `datetime.utcnow().timestamp()`, which reads a naive UTC time as local time, so every entry in `<gateway>_force_audit.jsonl` was off by the machine's UTC offset (11 h early in AEDT). It also raised a `DeprecationWarning` (Python plans to remove `utcnow`). Now `time.time()`. Entries already written keep the old offset; nothing in the library reads `ts` back. Test: `tests/test_force_state.py` (+1).
+- **`status` shows each aPower's power in kW (`DEF-STATUS-APOWER-UNIT`)** — the per-aPower line printed `fhpPower` with a `W` label (`Power: -3.091W`), but the value is kW: it matches `p_fhp` across 852 HAR samples (median ratio 1.0). Now `Power: -3.1 kW`, one decimal like Power Flow. Display only; `--json` unchanged. Tests: `tests/test_status_apower_unit.py` (+3).
 
 ## [0.7.1] - 2026-12-11
 
