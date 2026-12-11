@@ -89,7 +89,12 @@ def _clean_message(msg, gateway: str) -> str | None:
     return s[:120]
 
 
-async def probe(client, cmds, *, numbers=False, gap=3.0, sleep=asyncio.sleep):
+def _progress(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+async def probe(client, cmds, *, numbers=False, gap=3.0, sleep=asyncio.sleep,
+                progress=_progress):
     """Send the read form of each cmdType once; return one record per command."""
     from franklinwh_cloud.exceptions import FranklinWHError
 
@@ -103,6 +108,7 @@ async def probe(client, cmds, *, numbers=False, gap=3.0, sleep=asyncio.sleep):
         if n:
             await sleep(gap)
         label, read = PROBES[cmd]
+        progress(f"  {cmd} ({label}) ... ")
         rec = {"cmdType": cmd, "label": label, "sent": dict(read)}
         t0 = time.monotonic()
         try:
@@ -127,6 +133,8 @@ async def probe(client, cmds, *, numbers=False, gap=3.0, sleep=asyncio.sleep):
             else:
                 rec["result"] = render(result, False)
         rec["elapsed_s"] = round(time.monotonic() - t0, 1)
+        progress(f"      {rec['outcome']} (code {rec.get('code')}"
+                 f"{', ' + rec['error_type'] if rec.get('error_type') else ''}, {rec['elapsed_s']} s)")
         out.append(rec)
     return out
 
@@ -154,6 +162,8 @@ async def _amain(args) -> int:
         return 1
     client = Client(PasswordAuth(email, password), gateway)
     cmds = tuple(args.cmd) if args.cmd else DEFAULT_ORDER
+    _progress(f"Probing {len(cmds)} read command(s), one at a time. An unsupported one "
+              f"takes ~30 s to time out.")
     records = await probe(client, cmds, numbers=args.numbers, gap=args.gap)
     from franklinwh_cloud import __version__
     doc = {"tool": "probe_mqtt_cmdtypes", "library": __version__,
@@ -166,8 +176,6 @@ async def _amain(args) -> int:
         print(f"wrote {args.out}")
     else:
         print(text)
-    for r in records:
-        print(f"  {r['cmdType']}: {r['outcome']} (code {r.get('code')}, {r['elapsed_s']} s)", file=sys.stderr)
     return 0
 
 

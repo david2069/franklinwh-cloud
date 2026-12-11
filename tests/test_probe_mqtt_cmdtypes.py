@@ -49,7 +49,8 @@ async def _nosleep(_):
 
 def _run(fake, cmds, numbers):
     import asyncio
-    return asyncio.run(probe_mod.probe(fake, cmds, numbers=numbers, sleep=_nosleep))
+    return asyncio.run(probe_mod.probe(fake, cmds, numbers=numbers, sleep=_nosleep,
+                                       progress=lambda m: None))
 
 
 @pytest.mark.parametrize("numbers", [False, True])
@@ -141,3 +142,13 @@ def test_har_tool_counts(tmp_path, capsys):
     har_mod.main([str(tmp_path)])
     out = capsys.readouterr().out
     assert "Pool pump" not in out and "387/389 present: False" in out
+
+
+def test_progress_reported_per_command():
+    import asyncio
+    lines = []
+    f = _Fake({311: REPLY_311, 387: DeviceTimeoutException("x")})
+    asyncio.run(probe_mod.probe(f, (311, 387), sleep=_nosleep, progress=lines.append))
+    assert len(lines) == 4 and "311" in lines[0] and "answered" in lines[1]
+    assert "387" in lines[2] and "DeviceTimeoutException" in lines[3]
+    assert not any(GW in l or "Pool pump" in l for l in lines)

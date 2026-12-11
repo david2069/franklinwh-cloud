@@ -108,6 +108,15 @@ Tools: `scripts/probe_mqtt_cmdtypes.py` (owner-run, read-only: does this
 gateway answer 387/389, alongside 311/203/353 as controls) and
 `scripts/har_smart_circuit_state.py` (offline counts from the HARs).
 
+**Live probe 2026-12-12 (owner's AU aGate X, one run, `probe_mqtt_cmdtypes.py`):**
+311, 203 and 353 answered (code 200, 0.7–6.3 s); **387 and 389 got no answer
+within the 30 s client timeout** (`FranklinWHTimeoutError`, no code). OBSERVED,
+n=1: this gateway doesn't answer 387/389 in the fork's read form. It can't show
+whether the cloud would have returned 102 later, or what US hardware does.
+The same run's 353 reply carries `SW1*`, `SW2*` and `CarSW*` fields and no
+`SW3*`; on this hardware circuit 3 is probably the car/V2L port (INFERRED from
+key names), which fits circuit 3 reading back differently from 1 and 2.
+
 **What would settle it:** a capture from a current app session that touches
 Smart Circuits. If 387/389 are real and carry a structured schedule, they
 probably supersede 311 for this purpose and would resolve
