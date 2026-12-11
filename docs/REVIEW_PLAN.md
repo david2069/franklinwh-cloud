@@ -1,6 +1,6 @@
 # Code Review Plan: reliability, resilience, traceability
 
-> Prepared 2026-12-06, not yet run. Deferred until the owner's weekly usage
+> Prepared 2026-12-06. Area 1 run 2026-12-10 (fixed in 0.7.1); areas 2–4 run 2026-12-11, 27 verified findings logged in `defect_list.md` ("Review 2026-12-11"). Originally: Deferred until the owner's weekly usage
 > resets (2026-12-08). Run it from a fresh session.
 
 ## Goal
