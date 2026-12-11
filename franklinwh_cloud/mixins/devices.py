@@ -354,6 +354,9 @@ class DevicesMixin:
 
         Callers changing ``Mode`` keep the default. Callers changing schedule
         or SoC-cutoff fields must pass ``msg_type=2``.
+
+        When circuits 1 and 2 are merged (``SwMerge`` 1), a change to either is
+        written to both.
         """
         payload = await self.get_smart_circuits_info()
         payload["opt"] = 1
@@ -367,6 +370,24 @@ class DevicesMixin:
         payload[f"Sw{circuit}MsgType"] = msg_type
         for k, v in updates.items():
             payload[k] = v
+
+        # Circuits 1 and 2 merged into one 240 V load (SwMerge 1): a change to
+        # either is applied to both, so the pair is never left half on
+        # (DEF-SC-MERGED-NO-GUARD; owner decision 2026-12-11). Mirrors aanon4/
+        # franklinwh and npds188/homeassistant-franklinwh-local; richo/
+        # franklinwh-python refuses instead. ASSUMED: no merged system is in the
+        # captures (SwMerge 0 in all 48 app writes).
+        if payload.get("SwMerge") == 1 and circuit in (1, 2):
+            twin = 3 - circuit
+            payload[f"Sw{twin}MsgType"] = msg_type
+            prefix = f"Sw{circuit}"
+            for k, v in updates.items():
+                if k.startswith(prefix):
+                    payload[f"Sw{twin}" + k[len(prefix):]] = v
+            logger.info(
+                f"Smart circuits 1 and 2 are merged: applying the circuit {circuit} "
+                f"change to circuit {twin} too"
+            )
 
         wire_payload = self._build_payload(MqttCmd.SMART_CIRCUIT_INFO, payload)  # cmdType 311
         import json
