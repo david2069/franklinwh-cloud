@@ -144,7 +144,7 @@ class Current:
     # ── Battery pack telemetry ───────────────────────────────────────────────
     apower_serial_numbers: str       # runtimeData.fhpSn  (list → str)
     apower_soc: str                  # runtimeData.fhpSoc  (per-pack SoC list)
-    apower_power: str                # runtimeData.fhpPower  (per-pack power list)
+    apower_power: str                # runtimeData.fhpPower  (per-pack power list, kW)
     apower_bms_mode: str             # runtimeData.bms_work  (per-pack BMS state; use BMS_STATE[v])
 
     # ── Environment ──────────────────────────────────────────────────────────
