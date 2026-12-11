@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-11
+
+> **Behaviour changes to read before upgrading:** network failures now raise `FranklinWHConnectionError` and timeouts `FranklinWHTimeoutError`, both `FranklinWHError` subclasses (were raw httpx errors / a plain `Exception`). An empty or JSON error reply with HTTP ≥400 and no body `code` raises `InvalidResponseError` instead of reading as success. After a refused login, every call re-raises that error until `client.clear_login_block()`. Login HTTP errors raise `LoginError`. `Retry-After` is capped at 300 s. With `tolerate_stale_data=True`, the cache is per request and stores only `code` 200.
+
 ### Fixed
 - **No more `print()` from the TOU mixin (`DEF-TOU-STRAY-PRINTS`)** — `get_gateway_tou_list()` printed the whole response to stdout on a non-200 code, and `set_tou_schedule("PREDEFINED", …)` printed the built-in schedule table on every call, corrupting `--json` output. The first is now a WARNING log of the code and message only; the second is removed. A test now fails on any `print()` call in `franklinwh_cloud/mixins/`. Tests: `tests/test_no_print_in_mixins.py` (+2).
 - **String payloads use httpx `content=` (deprecated `data=` removed)** — every `sendMqtt` passed its JSON string as `data=`, which httpx deprecates for raw content and could drop in a later release. Same bytes and headers on the wire (checked offline). Test: `tests/test_post_string_payload_content.py` (+1).
