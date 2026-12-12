@@ -244,6 +244,7 @@ franklinwh-cli raw <url> --headers   # shows raw x-cache, x-amz-cf-pop headers
 |----------|-----------------|--------------------------------------|
 | Network timeout | `StaleDataCache` serves last good HTTP payload | ✅ Same |
 | `result: null` in 200 response | `empty_stats()` published (zeros) ⚠️ | Returns `last_good_stats` with `is_stale=True` |
+| `valid: false` / no `runtimeData` in 200 response | Read as real zeros, kept as last-known ⚠️ (until `DEF-STATS-INVALID-READING-AS-ZEROS`) | Returns `last_good_stats` with `is_stale=True, stale_reason="invalid_reading"`; never stored |
 | Full API outage (ConnectError) | `StaleDataCache` for up to 5 min, then raises | ✅ Same |
 | First-ever poll with no data | Returns `empty_stats()` | Returns `empty_stats()` (no prior data to serve) |
 
