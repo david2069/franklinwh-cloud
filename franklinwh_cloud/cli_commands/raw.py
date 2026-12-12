@@ -5,6 +5,7 @@ import pprint
 from franklinwh_cloud.cli_output import (
     print_json_output, print_warning, print_error,
 )
+from franklinwh_cloud.exceptions import FranklinWHConnectionError, FranklinWHTimeoutError
 
 
 # Methods available for raw invocation (read-only by default)
@@ -88,16 +89,22 @@ async def run(client, method: str, values: list[str] | None = None,
               *, json_output: bool = False,
               show_headers: bool = False, show_timings: bool = False,
               validate_schema: bool = False):
-    """Execute a raw API method call."""
+    """Execute a raw API method call.
+
+    Returns the exit code: 0 success, 1 the call raised or returned False
+    (``set_mode`` reports a refusal that way), 2 bad method or arguments.
+    A timeout or dropped connection raises, so ``cli.async_main`` can say the
+    outcome is unknown (exit 5) — any method can be called here, writes too.
+    """
 
     if method in ("help", "list", "?"):
         print_available()
-        return
+        return 0
 
     if not hasattr(client, method):
         print_error(f"Unknown method: {method}")
         print_available()
-        return
+        return 2
 
     # Build args — check for JSON payload on stdin
     import sys
@@ -113,7 +120,7 @@ async def run(client, method: str, values: list[str] | None = None,
                 stdin_payload = _json.loads(stdin_text)
             except _json.JSONDecodeError as e:
                 print_error(f"Invalid JSON on stdin: {e}")
-                return
+                return 2
 
     info = (AVAILABLE_METHODS.get(method) or {})
     expected = info.get("args", 0) if info else 0
@@ -122,7 +129,7 @@ async def run(client, method: str, values: list[str] | None = None,
         print_warning(f"{method} expects {expected} argument(s), got {len(args)}")
         if info:
             print(f"  Description: {info['desc']}")
-        return
+        return 2
 
     # Call the method (with timing)
     import time
@@ -136,9 +143,11 @@ async def run(client, method: str, values: list[str] | None = None,
             result = await func(*args)
         else:
             result = await func()
+    except (FranklinWHTimeoutError, FranklinWHConnectionError):
+        raise
     except Exception as e:
         print_error(f"{method} failed: {e}")
-        return
+        return 1
     elapsed_ms = (time.monotonic() - t0) * 1000
 
     if validate_schema:
@@ -221,6 +230,11 @@ async def run(client, method: str, values: list[str] | None = None,
             pprint.pprint(result, indent=4, width=120, sort_dicts=False)
         else:
             print(result)
+
+    if result is False:
+        print_error(f"{method} returned False")
+        return 1
+    return 0
 
 
 def _validate_live_schema(client, live_payload: dict):

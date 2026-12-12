@@ -141,7 +141,7 @@ async def run(client, *, json_output: bool = False,
 
     if detail:
         await _render_detail(client, json_output, detail_circuit)
-        return
+        return 0
 
     # Handle Setters
     if turn_on is not None:
@@ -174,13 +174,13 @@ async def run(client, *, json_output: bool = False,
     if load_limit is not None:
         if amps is None:
             print_kv("Error", "--load-limit requires an amperage value (e.g. --amps 30)")
-            return
+            return 2
         await client.set_smart_circuit_load_limit(load_limit, amps)
         if not json_output:
             print_kv("Command", f"Sent LOAD LIMIT {amps}A to Circuit {load_limit}")
 
     if turn_on or turn_off or schedule or cutoff or disable_cutoff or load_limit:
-        return  # Exit after writing, to avoid printing stale data due to MQTT propagation delay
+        return 0  # Exit after writing, to avoid printing stale data due to MQTT propagation delay
 
     # ── Render Lists ───────────────────────────────────────────
     try:
@@ -188,13 +188,13 @@ async def run(client, *, json_output: bool = False,
     except Exception as e:
         if not json_output:
             print_kv("Error", f"Failed to retrieve Smart Circuits payload: {e}")
-        return
+        return 1
 
     if json_output:
         # Convert dataclasses to dicts for JSON
         import dataclasses
         print_json_output({cid: dataclasses.asdict(c) for cid, c in sc_map.items()})
-        return
+        return 0
 
     print_header("Smart Circuits Configuration")
 
