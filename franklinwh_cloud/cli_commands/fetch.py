@@ -15,6 +15,10 @@ Examples:
 import json
 import sys
 
+import httpx
+
+from franklinwh_cloud.exceptions import FranklinWHConnectionError, FranklinWHTimeoutError
+
 from franklinwh_cloud.cli_output import (
     print_header, print_section, print_kv, print_json_output,
     print_error, print_success, print_warning, c,
@@ -39,11 +43,17 @@ async def run(client, method: str, path: str, *,
               inject_gateway: bool = True,
               inject_user: bool = False,
               app_version: str | None = None):
-    """Execute an arbitrary API call."""
+    """Execute an arbitrary API call.
+
+    Returns the exit code: 0 success, 1 HTTP status >= 400 or a body ``code``
+    other than 200, 2 bad arguments or input file (nothing sent). A timeout or
+    dropped connection raises the library's typed error, so ``cli.async_main``
+    says a POST's outcome is unknown (exit 5).
+    """
     method = method.upper()
     if method not in ("GET", "POST"):
         print_error(f"Unsupported method: {method}. Use GET or POST.")
-        return
+        return 2
 
     # Build the full URL
     base_url = client.url_base.rstrip("/")
@@ -75,16 +85,16 @@ async def run(client, method: str, path: str, *,
                 payload = json.loads(raw)
             except FileNotFoundError:
                 print_error(f"File not found: {data_file}")
-                return
+                return 2
             except json.JSONDecodeError as e:
                 print_error(f"Invalid JSON in {data_file}: {e}")
-                return
+                return 2
         elif data:
             try:
                 payload = json.loads(data)
             except json.JSONDecodeError as e:
                 print_error(f"Invalid JSON: {e}")
-                return
+                return 2
         else:
             payload = {}
 
@@ -141,6 +151,7 @@ async def run(client, method: str, path: str, *,
             result = response.json()
         except Exception:
             result = {"raw_text": response.text, "status_code": response.status_code}
+        failed = _response_failed(response.status_code, result)
 
         # Capture diagnostic headers
         diag_headers = {}
@@ -181,7 +192,7 @@ async def run(client, method: str, path: str, *,
                     "body": result,
                 }
                 print_json_output(output_data)
-            return
+            return 1 if failed else 0
 
         # Pretty print
         print_section("📥", f"Response ({response.status_code})")
@@ -219,8 +230,29 @@ async def run(client, method: str, path: str, *,
             print(str(result)[:500])
 
         print()
+        return 1 if failed else 0
 
+    except httpx.TimeoutException as e:
+        timeout = getattr(getattr(client.session, "timeout", None), "read", None)
+        raise FranklinWHTimeoutError(
+            url, int(timeout) if isinstance(timeout, (int, float)) else 30) from e
+    except httpx.TransportError as e:
+        raise FranklinWHConnectionError(
+            url, e, may_have_reached_server=not isinstance(e, httpx.ConnectError)) from e
     except Exception as e:
         print_error(f"{method} {path} failed: {e}")
         import traceback
         traceback.print_exc()
+        return 1
+
+
+def _response_failed(status_code: int, body) -> bool:
+    """True for HTTP >= 400, or a JSON body whose ``code`` is present and not 200.
+
+    A body with no ``code`` counts as success, as does ``"success": true``.
+    """
+    if status_code >= 400:
+        return True
+    if isinstance(body, dict) and "code" in body:
+        return body.get("code") != 200 and body.get("success") is not True
+    return False

@@ -211,11 +211,13 @@ franklinwh-cli status --json    # JSON output
 franklinwh-cli status --no-color  # disable ANSI colours
 ```
 
-**Exit codes:** `0` success · `1` error, including a timed-out read · `5`
-**outcome unknown**: a command that changes the aGate got no answer within 30 s,
-and the change may already have been applied. Check with the read the message
-names (e.g. `mode --json`) before re-running it. `network` also uses `2`
-preflight refused, `3` verify timeout and `4` gateway offline.
+**Exit codes:** `0` success · `1` error, including a timed-out read and a write
+the cloud refused · `2` bad arguments or input file, nothing sent (`tou`, `sc`,
+`raw`, `fetch`, `energy`) · `5` **outcome unknown**: a command that changes the
+aGate got no answer, or lost its connection after sending, and the change may
+already have been applied. Check with the read the message names (e.g.
+`mode --json`) before re-running it. `network` also uses `2` preflight refused,
+`3` verify timeout and `4` gateway offline.
 
 **Debug & tracing:**
 ```bash

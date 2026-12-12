@@ -26,6 +26,12 @@ from franklinwh_cloud.cli_output import (
     print_success, print_error, c,
 )
 from franklinwh_cloud.const import DISPATCH_CODES, WAVE_TYPES
+from franklinwh_cloud.exceptions import FranklinWHConnectionError, FranklinWHTimeoutError
+
+# A write that times out or loses its connection may have been applied. These
+# go up to cli.async_main, which prints the read-back hint and exits 5
+# (DEF-CLI-WRITE-FAIL-EXIT-0). Everything else is reported here as exit 1.
+_OUTCOME_UNKNOWN = (FranklinWHTimeoutError, FranklinWHConnectionError)
 
 
 async def run(client, *, json_output: bool = False, show_dispatch: bool = False,
@@ -40,12 +46,16 @@ async def run(client, *, json_output: bool = False, show_dispatch: bool = False,
               show_current: bool = False,
               show_all_rates: bool = False, extended: bool = False,
               tou_restore: bool = False):
-    """Execute the TOU command."""
+    """Execute the TOU command.
+
+    Returns the exit code: 0 success, 1 the write failed or was refused,
+    2 bad arguments or input file (nothing sent). A write whose outcome is
+    unknown raises instead (see ``_OUTCOME_UNKNOWN``).
+    """
 
     # ── tou --restore ─────────────────────────────────────────────
     if tou_restore:
-        await _handle_restore(client, json_output)
-        return
+        return await _handle_restore(client, json_output)
 
     # ── Stale backup check (always, every tou invocation) ─────────
     await _check_stale_backups(client)
@@ -53,25 +63,23 @@ async def run(client, *, json_output: bool = False, show_dispatch: bool = False,
     # ── tou --price ───────────────────────────────────────────────
     if show_price:
         await _handle_price(client, json_output, active_only, show_all_rates)
-        return
+        return 0
 
     # ── tou --multi-season ────────────────────────────────────────
     if multi_season_file:
-        await _handle_multi_season(client, multi_season_file, json_output)
-        return
+        return await _handle_multi_season(client, multi_season_file, json_output)
 
     # ── tou --set ────────────────────────────────────────────────
     if set_mode:
-        await _handle_set(client, set_mode, start, end, default_mode,
-                          schedule_file, rates_file, season_name,
-                          season_months, tou_month, day_type_str, wait_confirm,
-                          json_output)
-        return
+        return await _handle_set(client, set_mode, start, end, default_mode,
+                                 schedule_file, rates_file, season_name,
+                                 season_months, tou_month, day_type_str,
+                                 wait_confirm, json_output)
 
     # ── tou --next ───────────────────────────────────────────────
     if show_next:
         await _handle_next(client, json_output)
-        return
+        return 0
 
     if json_output:
         output = {}
@@ -79,7 +87,7 @@ async def run(client, *, json_output: bool = False, show_dispatch: bool = False,
         output["dispatch_detail"] = await client.get_tou_dispatch_detail()
         output["charge_power"] = await client.get_charge_power_details()
         print_json_output(output)
-        return
+        return 0
 
     print_header("Time-of-Use Schedule")
 
@@ -322,6 +330,7 @@ async def run(client, *, json_output: bool = False, show_dispatch: bool = False,
         print_warning(f"Could not retrieve charge power details: {e}")
 
     print()
+    return 0
 
 
 # ── Helpers ──────────────────────────────────────────────────────
@@ -552,7 +561,6 @@ async def _handle_set(client, set_mode: str, start: str | None, end: str | None,
                       wait_confirm: bool, json_output: bool):
     """Handle tou --set command."""
     from franklinwh_cloud.const import dispatchCodeType, WaveType
-    from franklinwh_cloud.exceptions import InvalidTOUScheduleOption
 
     mode = set_mode.upper().replace("-", "_").replace(" ", "_")
 
@@ -561,7 +569,7 @@ async def _handle_set(client, set_mode: str, start: str | None, end: str | None,
         rates_file, season_name, season_months, day_type_str, json_output
     )
     if extra_kwargs is None:
-        return  # error loading rates file
+        return 2  # error loading rates file
 
     # Capture existing strategyList before dispatch (for --wait backup/restore)
     existing_strategy = None
@@ -587,46 +595,40 @@ async def _handle_set(client, set_mode: str, start: str | None, end: str | None,
                 schedule = json.load(f)
         except FileNotFoundError:
             print_error(f"File not found: {schedule_file}")
-            return
+            return 2
         except json.JSONDecodeError as e:
             print_error(f"Invalid JSON in {schedule_file}: {e}")
-            return
+            return 2
 
         if not isinstance(schedule, list):
             print_error("Schedule file must contain a JSON array of time blocks.")
-            return
+            return 2
 
         if not json_output:
             print(f"Loading schedule from {schedule_file} ({len(schedule)} blocks)...")
 
-        try:
-            result = await client.set_tou_schedule(
-                touMode="CUSTOM",
-                touSchedule=schedule,
-                default_mode=default_mode.upper() if default_mode else "SELF",
-                month=tou_month,
-                **extra_kwargs,
-            )
-            if await _print_set_result(result, json_output, client, wait_confirm,
-                                       existing_strategy, cli_args, end_time=None):
-                return
-        except (InvalidTOUScheduleOption, Exception) as e:
-            _print_set_error(e, json_output)
-        return
+        return await _send_set(
+            client, json_output, wait_confirm, existing_strategy, cli_args, None,
+            touMode="CUSTOM",
+            touSchedule=schedule,
+            default_mode=default_mode.upper() if default_mode else "SELF",
+            month=tou_month,
+            **extra_kwargs,
+        )
 
     # ── CUSTOM without --file ────────────────────────────────────
     if mode == "CUSTOM" and not schedule_file:
         print_error("CUSTOM mode requires --file schedule.json")
-        return
+        return 2
 
     # ── Single-window mode (--start / --end) ─────────────────────
     if start and end:
         if not _validate_time(start):
             print_error(f"Invalid start time: {start} (expected HH:MM)")
-            return
+            return 2
         if not _validate_time(end):
             print_error(f"Invalid end time: {end} (expected HH:MM)")
-            return
+            return 2
 
         # --default: warn if not specified, default to SELF
         if not default_mode:
@@ -640,14 +642,14 @@ async def _handle_set(client, set_mode: str, start: str | None, end: str | None,
         if dispatch_id is None:
             print_error(f"Unknown dispatch mode: {set_mode}")
             print(f"  Available: GRID_CHARGE, GRID_EXPORT, SELF, HOME, STANDBY, SOLAR")
-            return
+            return 2
 
         # Validate default mode
         default_dispatch_id = DISPATCH_CODES.get(default_mode.upper())
         if default_dispatch_id is None:
             print_error(f"Unknown default mode: {default_mode}")
             print(f"  Available: SELF, HOME, STANDBY, SOLAR, GRID_CHARGE, GRID_EXPORT")
-            return
+            return 2
 
         schedule = [{
             "name":          WAVE_TYPES.get(0, "Off-Peak"),
@@ -664,20 +666,14 @@ async def _handle_set(client, set_mode: str, start: str | None, end: str | None,
             if tou_month:
                 print(f"  Target month: {tou_month}")
 
-        try:
-            result = await client.set_tou_schedule(
-                touMode="CUSTOM",
-                touSchedule=schedule,
-                default_mode=default_mode.upper(),
-                month=tou_month,
-                **extra_kwargs,
-            )
-            if await _print_set_result(result, json_output, client, wait_confirm,
-                                       existing_strategy, cli_args, end_time=end):
-                return
-        except (InvalidTOUScheduleOption, Exception) as e:
-            _print_set_error(e, json_output)
-        return
+        return await _send_set(
+            client, json_output, wait_confirm, existing_strategy, cli_args, end,
+            touMode="CUSTOM",
+            touSchedule=schedule,
+            default_mode=default_mode.upper(),
+            month=tou_month,
+            **extra_kwargs,
+        )
 
     # ── Full-day simple mode (no --start/--end) ──────────────────
     if not start and not end:
@@ -685,26 +681,38 @@ async def _handle_set(client, set_mode: str, start: str | None, end: str | None,
         if dispatch_id is None:
             print_error(f"Unknown dispatch mode: {set_mode}")
             print(f"  Available: GRID_CHARGE, GRID_EXPORT, SELF, HOME, STANDBY, SOLAR")
-            return
+            return 2
 
         if not json_output:
             print(f"Setting full-day {_dispatch_name(dispatch_id)}...")
             if tou_month:
                 print(f"  Target month: {tou_month}")
 
-        try:
-            result = await client.set_tou_schedule(touMode=mode, month=tou_month, **extra_kwargs)
-            if await _print_set_result(result, json_output, client, wait_confirm,
-                                       existing_strategy, cli_args, end_time=None):
-                return
-        except (InvalidTOUScheduleOption, Exception) as e:
-            _print_set_error(e, json_output)
-        return
+        return await _send_set(
+            client, json_output, wait_confirm, existing_strategy, cli_args, None,
+            touMode=mode, month=tou_month, **extra_kwargs,
+        )
 
     # ── Partial args ─────────────────────────────────────────────
     print_error("Both --start and --end are required for a time window.")
     print(f"  Usage: franklinwh-cli tou --set {set_mode} --start HH:MM --end HH:MM")
+    return 2
 
+
+async def _send_set(client, json_output, wait_confirm, existing_strategy,
+                    cli_args, end_time, **set_kwargs) -> int:
+    """Send set_tou_schedule and report it. Returns the exit code."""
+    from franklinwh_cloud.exceptions import InvalidTOUScheduleOption
+    try:
+        result = await client.set_tou_schedule(**set_kwargs)
+    except _OUTCOME_UNKNOWN:
+        raise
+    except Exception as e:
+        _print_set_error(e, json_output)
+        return 2 if isinstance(e, InvalidTOUScheduleOption) else 1
+    ok = await _print_set_result(result, json_output, client, wait_confirm,
+                                 existing_strategy, cli_args, end_time=end_time)
+    return 0 if ok else 1
 
 
 async def _print_set_result(result: dict, json_output: bool, client=None,
@@ -717,33 +725,41 @@ async def _print_set_result(result: dict, json_output: bool, client=None,
     When wait_confirm=True and client is provided, runs the full supervised
     dispatch: confirm delivery, hold until Ctrl+C/SIGTERM or end_time passes,
     then restore the original strategyList from backup.
+
+    Returns True when the cloud accepted the save (code 200), in JSON mode too.
     """
+    accepted = isinstance(result, dict) and result.get("code") == 200
     if json_output:
         output = dict(result)
-        if wait_confirm and client and result.get("code") == 200:
+        if wait_confirm and client and accepted:
             wait_result = await _wait_for_dispatch(client)
             output["wait_result"] = wait_result
         print_json_output(output)
-        return True
+        return accepted
 
-    if result.get("code") == 200:
+    if accepted:
         tou_id = (result.get("result") or {}).get("id", "?")
         print_success(f"Schedule submitted — touId={tou_id}")
 
-        if wait_confirm and client:
-            # ── Supervised dispatch ──────────────────────────────────────
-            # 1. Backup was already saved before dispatch (backup_path passed in)
-            # 2. Confirm delivery
-            # 3. Hold until Ctrl+C / SIGTERM / scheduled end_time
-            # 4. Restore original schedule
-            await _supervised_dispatch(client, existing_strategy, cli_args,
-                                       end_time=end_time)
-        else:
-            print(f"  {c('dim', 'The aGate will apply this within ~1 minute.')}")
+        # The save is done. A failure in what follows (a read, the supervised
+        # hold) must not turn a saved schedule into a failed exit.
+        try:
+            if wait_confirm and client:
+                # ── Supervised dispatch ──────────────────────────────────────
+                # 1. Backup was already saved before dispatch (backup_path passed in)
+                # 2. Confirm delivery
+                # 3. Hold until Ctrl+C / SIGTERM / scheduled end_time
+                # 4. Restore original schedule
+                await _supervised_dispatch(client, existing_strategy, cli_args,
+                                           end_time=end_time)
+            else:
+                print(f"  {c('dim', 'The aGate will apply this within ~1 minute.')}")
 
-        print()
-        if client and not wait_confirm:
-            await _handle_next(client, json_output=False)
+            print()
+            if client and not wait_confirm:
+                await _handle_next(client, json_output=False)
+        except Exception as e:
+            print_warning(f"Schedule saved, but the follow-up failed: {e}")
         return True
     else:
         code = result.get("code", "?")
@@ -1024,7 +1040,7 @@ async def _handle_restore(client, json_output: bool):
             print_json_output({"status": "no_backups", "message": "No pending TOU backups."})
         else:
             print(f"  {c('dim', 'No pending TOU backups for this gateway.')}")
-        return
+        return 0
 
     if json_output:
         print_json_output({"backups": [
@@ -1032,7 +1048,7 @@ async def _handle_restore(client, json_output: bool):
              "seasons": b["seasons"], "age_days": b["age_days"]}
             for b in backups
         ]})
-        return
+        return 0
 
     # Display backup list
     print()
@@ -1052,18 +1068,25 @@ async def _handle_restore(client, json_output: bool):
             chosen = backups[idx]
         except (ValueError, IndexError, KeyboardInterrupt):
             print_warning("Restore cancelled.")
-            return
+            return 1
 
     print(f"  Restoring from {chosen['path'].name}...")
     try:
         await client.tou_backup_restore(chosen["path"])
-        print_success(f"Schedule restored ({chosen['seasons']} season(s), checksum verified)")
+    except _OUTCOME_UNKNOWN:
+        raise
+    except Exception as e:
+        print_error(f"Restore failed: {e}")
+        return 1
+    print_success(f"Schedule restored ({chosen['seasons']} season(s), checksum verified)")
+    try:
         await client.tou_backup_delete(chosen["path"])
         print(f"  {c('dim', 'Backup deleted.')}")
         print()
         await _handle_next(client, json_output=False)
     except Exception as e:
-        print_error(f"Restore failed: {e}")
+        print_warning(f"Schedule restored, but the follow-up failed: {e}")
+    return 0
 
 
 # ── tou --next handler ──────────────────────────────────────────────
@@ -1333,13 +1356,13 @@ async def _handle_multi_season(client, multi_season_file: str, json_output: bool
             print_json_output({"error": f"File not found: {multi_season_file}"})
         else:
             print_error(f"File not found: {multi_season_file}")
-        return
+        return 2
     except json.JSONDecodeError as e:
         if json_output:
             print_json_output({"error": f"Invalid JSON: {e}"})
         else:
             print_error(f"Invalid JSON in {multi_season_file}: {e}")
-        return
+        return 2
 
     # Accept either {"strategyList": [...]} or bare [...]
     if isinstance(data, dict):
@@ -1351,39 +1374,51 @@ async def _handle_multi_season(client, multi_season_file: str, json_output: bool
             print_json_output({"error": "File must contain a JSON array or an object with 'strategyList'"})
         else:
             print_error("File must contain a JSON array or an object with 'strategyList'.")
-        return
+        return 2
 
     if not strategy_list:
         if json_output:
             print_json_output({"error": "strategyList is empty"})
         else:
             print_error("strategyList is empty.")
-        return
+        return 2
 
     if not json_output:
         print(f"Loading {len(strategy_list)} season(s) from {multi_season_file}...")
 
     try:
         result = await client.set_tou_schedule_multi(strategy_list)
-        if json_output:
-            print_json_output(result)
-        elif result.get("code") == 200:
-            tou_id = (result.get("result") or {}).get("id", "?")
-            print_success(f"Multi-season schedule submitted — touId={tou_id}")
-            print(f"  {c('dim', 'The aGate will apply this within ~1 minute.')}")
-            print()
-            await _handle_next(client, json_output=False)
-        else:
-            code = result.get("code", "?")
-            msg = result.get("msg", result.get("message", "Unknown error"))
-            print_error(f"API returned code={code}: {msg}")
+    except _OUTCOME_UNKNOWN:
+        raise
     except InvalidTOUScheduleOption as e:
         if json_output:
             print_json_output({"error": str(e), "type": "InvalidTOUScheduleOption"})
         else:
             print_error(f"Validation error: {e}")
+        return 2
     except Exception as e:
         if json_output:
             print_json_output({"error": str(e), "type": type(e).__name__})
         else:
             print_error(f"{type(e).__name__}: {e}")
+        return 1
+
+    accepted = isinstance(result, dict) and result.get("code") == 200
+    if json_output:
+        print_json_output(result)
+        return 0 if accepted else 1
+    if not accepted:
+        code = result.get("code", "?") if isinstance(result, dict) else "?"
+        msg = (result.get("msg", result.get("message", "Unknown error"))
+               if isinstance(result, dict) else result)
+        print_error(f"API returned code={code}: {msg}")
+        return 1
+    tou_id = (result.get("result") or {}).get("id", "?")
+    print_success(f"Multi-season schedule submitted — touId={tou_id}")
+    print(f"  {c('dim', 'The aGate will apply this within ~1 minute.')}")
+    print()
+    try:
+        await _handle_next(client, json_output=False)
+    except Exception as e:
+        print_warning(f"Schedule saved, but the follow-up read failed: {e}")
+    return 0

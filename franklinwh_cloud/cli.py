@@ -505,7 +505,7 @@ async def async_main():
 
             case "tou":
                 from franklinwh_cloud.cli_commands import tou
-                await tou.run(client, json_output=args.json,
+                code = await tou.run(client, json_output=args.json,
                               show_dispatch=args.dispatch,
                               set_mode=getattr(args, 'set_mode', None),
                               start=getattr(args, 'start', None),
@@ -526,6 +526,8 @@ async def async_main():
                               show_current=getattr(args, 'show_current', False),
                               active_only=getattr(args, 'active_only', False),
                               tou_restore=getattr(args, 'tou_restore', False))
+                if code:
+                    sys.exit(code)
 
             case "energy":
                 from franklinwh_cloud.cli_commands import energy
@@ -535,11 +537,13 @@ async def async_main():
 
             case "raw":
                 from franklinwh_cloud.cli_commands import raw
-                await raw.run(client, args.method, args.values,
-                              json_output=args.json,
-                              show_headers=getattr(args, 'headers', False),
-                              show_timings=getattr(args, 'timings', False),
-                              validate_schema=getattr(args, 'validate_schema', False))
+                code = await raw.run(client, args.method, args.values,
+                                     json_output=args.json,
+                                     show_headers=getattr(args, 'headers', False),
+                                     show_timings=getattr(args, 'timings', False),
+                                     validate_schema=getattr(args, 'validate_schema', False))
+                if code:
+                    sys.exit(code)
 
             case "metrics":
                 from franklinwh_cloud.cli_commands import metrics
@@ -559,7 +563,7 @@ async def async_main():
 
             case "sc" | "smart-circuits":
                 from franklinwh_cloud.cli_commands import sc
-                await sc.run(client, json_output=args.json,
+                code = await sc.run(client, json_output=args.json,
                              turn_on=getattr(args, 'on', None),
                              turn_off=getattr(args, 'off', None),
                              cutoff=getattr(args, 'cutoff', None),
@@ -574,6 +578,8 @@ async def async_main():
                              base_date=getattr(args, 'base_date', None),
                              assume_yes=getattr(args, 'yes', False),
                              detail_circuit=getattr(args, 'circuit', None))
+                if code:
+                    sys.exit(code)
 
             case "gen" | "generator":
                 from franklinwh_cloud.cli_commands import gen
@@ -630,7 +636,7 @@ async def async_main():
 
             case "fetch":
                 from franklinwh_cloud.cli_commands import fetch
-                await fetch.run(client, args.http_method, args.path,
+                code = await fetch.run(client, args.http_method, args.path,
                                 data=args.data,
                                 data_file=args.data_file,
                                 params=args.params,
@@ -639,6 +645,8 @@ async def async_main():
                                 inject_gateway=not args.no_gateway,
                                 inject_user=args.inject_user,
                                 app_version=getattr(args, 'app_version', None))
+                if code:
+                    sys.exit(code)
 
     except KeyboardInterrupt:
         print("\nInterrupted.")
