@@ -321,7 +321,7 @@ class Stats:
     current: Current
     totals: Totals
     is_stale: bool = False           # True if these values are not a fresh reading
-    stale_reason: str = ""           # why: "empty_payload", "rate_limited" (HTTP 429); "" when fresh
+    stale_reason: str = ""           # why: "empty_payload", "rate_limited" (HTTP 429), "invalid_reading" (valid: false / no runtimeData); "" when fresh
 
 
 def empty_stats() -> Stats:

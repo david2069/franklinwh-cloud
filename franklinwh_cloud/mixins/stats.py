@@ -79,8 +79,20 @@ class StatsMixin:
         
         # Intercept empty cloud API payload glitch (HTTP 200 with result: null)
         # to prevent 0% telemetry passthrough.
-        if not data_v2:
-            reason = "rate_limited" if res.get("code") == 429 else "empty_payload"
+        #
+        # A reply with "valid": false is not a reading either: every such reply in
+        # the HAR corpus (98) has runtimeData null, and reading it as one turned
+        # every value into 0 (DEF-STATS-INVALID-READING-AS-ZEROS). A reply with no
+        # runtimeData has nothing to read for the same reason. A missing "valid"
+        # is accepted: 93 corpus replies omit it and carry real data.
+        invalid = isinstance(data_v2, dict) and (
+            data_v2.get("valid") is False or not data_v2.get("runtimeData")
+        )
+        if not data_v2 or invalid:
+            if not data_v2:
+                reason = "rate_limited" if res.get("code") == 429 else "empty_payload"
+            else:
+                reason = "invalid_reading"
             last_known = getattr(self, "_last_known_stats", None)
             if last_known:
                 logger.warning(f"get_stats: no data ({reason}). Returning last-known-good stats with is_stale=True.")
