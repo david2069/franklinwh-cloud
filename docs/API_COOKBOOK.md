@@ -1970,17 +1970,17 @@ if getattr(client, "get_metrics", None):
 
 ---
 
-## 🩺 TOU Health Check & Recovery
+## 🩺 TOU Health Check
 
 The FranklinWH Cloud API has no native endpoint to confirm whether a gateway is
-**physically executing** its programmed TOU schedule. A gateway can be in TOU mode
-but stuck in standby — the cloud reports the schedule as active, but the battery
-does nothing. This section documents the library's diagnostic and recovery tooling
-built to detect and resolve this condition.
+**physically executing** its programmed TOU schedule. `get_tou_health()` compares
+what the schedule says for the current block with what the battery is doing. A
+gateway in TOU mode but idle during a charge or export block was the case it was
+written for; that case has not been observed (see `reset_tou_mode()` below).
 
 > [!IMPORTANT]
-> These methods make **real API calls** and `reset_tou_mode()` **writes to the
-> gateway**. Call them **sparingly and on-demand only** — never in a polling loop.
+> `get_tou_health()` makes **real API calls**. Call it **sparingly and
+> on-demand only** — never in a polling loop.
 > For multi-gateway accounts, always scope calls to the specific gateway that has
 > the suspected fault. Do not call health checks across all gateways on every poll.
 
@@ -2072,176 +2072,37 @@ for gw in all_gateways:
 
 ---
 
-### `reset_tou_mode()` — Recovery (Write Operation)
-
-**Mixin:** `DevicesMixin` | **Calls:** `set_mode()` × 2 + `get_gateway_tou_list()` × N
-
-Performs a controlled **Self-Consumption → Time-of-Use** mode toggle. This causes
-the gateway firmware to re-read its local TOU schedule database from scratch, resolving
-the "stuck in standby" condition. After the toggle, polls `getGatewayTouListV2` at
-15-second intervals to confirm `touSendStatus` returns to `null`.
+### `reset_tou_mode()` — Retired
 
 > [!CAUTION]
-> This is a **write operation** that temporarily changes the operating mode.
-> It **MUST only be called** after presenting the fault to the user and receiving
-> explicit confirmation. Never call automatically. The FHAI endpoint requires
-> `{"confirmed": true}` in the POST body for this reason.
+> Since 0.7.3 `reset_tou_mode()` **sends nothing**. It returns `ok: False` with
+> the reason in `error` and raises a `DeprecationWarning`. It will be removed in 0.8.0.
 
-```python
-result = await client.reset_tou_mode(
-    min_soc_pct=10,           # Default: 10% — SOC guard, rejects reset if battery too low
-    max_verify_attempts=4,    # Default: 4 — max polls for gateway ACK
-    verify_interval_s=15,     # Default: 15s — delay between polls (mirrors mobile app)
-)
-```
+It toggled Self-Consumption → Time-of-Use, on the theory that the gateway would
+then re-read its TOU schedule and leave a "stuck in standby" state. The owner
+retired it on 2026-12-13:
 
-**Parameters:**
+- **The fault was never substantiated.** No observation, log or HAR shows a
+  gateway in TOU mode stuck in standby.
+- **The fix was never tested**, on the live gateway or in a simulation.
+- **It can't help.** TOU dispatch has no API confirmation of execution, and the
+  gateway keeps the dispatch for the current period whether or not it suits
+  (owner, OBSERVED). A mode toggle doesn't change what runs. It added two real
+  mode writes and a window in Self-Consumption.
+- It also reported `ok: True` when the switch back to TOU was refused, and its
+  SOC guard never fired (`DEF-RESET-TOU-OK-ON-REFUSAL`).
 
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `min_soc_pct` | `int` | `10` | Minimum battery SOC% before allowing the reset. Prevents accidental discharge on a critically low battery. |
-| `max_verify_attempts` | `int` | `4` | Maximum number of `getGatewayTouListV2` polls (4 × 15s = 60s total window). |
-| `verify_interval_s` | `int` | `15` | Seconds between verification polls. Matches the mobile app's observed post-apply polling cadence. |
-
-**Return dict:**
-
-| Key | Type | Description |
-|---|---|---|
-| `ok` | `bool` | `True` if the mode toggle succeeded (regardless of sync ACK) |
-| `sync_cleared` | `bool` | `True` if `touSendStatus` returned to `null` within the retry window |
-| `final_send_status` | `int \| None` | Last observed `touSendStatus` after all retries |
-| `final_alert_message` | `str` | Last observed `touAlertMessage` (empty string if null) |
-| `steps` | `list[str]` | Full step-by-step log of every action taken |
-| `error` | `str \| None` | Set only on fatal failure (SOC guard rejected, mode switch failed) |
-
-**`ok` vs `sync_cleared`:**
-
-- `ok=True, sync_cleared=True` → Full success. Reset applied, gateway confirmed.
-- `ok=True, sync_cleared=False` → Reset applied but no ACK in the retry window.
-  May be a false positive. Monitor `run_status` to verify physical execution.
-- `ok=False` → Fatal: SOC guard rejected the reset, or a mode switch API call
-  failed. Check `error` for the reason.
-
----
-
-### Full Usage Example
-
-```python
-import asyncio
-from franklinwh_cloud import FranklinWHCloud
-
-async def check_and_recover_tou():
-    client = FranklinWHCloud.from_config("franklinwh.ini")
-    await client.login()
-    await client.select_gateway()
-
-    # ── Step 1: Get current stats once (reuse for health check) ──
-    stats = await client.get_stats()
-    live = {
-        "battery_soc": stats.current.soc,
-        "run_status":  stats.current.run_status,
-        "grid_power":  stats.current.grid_power,
-        "battery_power": stats.current.battery_power,
-    }
-
-    # ── Step 2: Run health check (on-demand only) ──
-    health = await client.get_tou_health(live_stats=live)
-
-    print(f"TOU Health: {health['health_status']}")
-    print(f"  Sync:     {health['sync_status']} (touSendStatus={health['tou_send_status']})")
-    print(f"  Mode:     {health['active_mode']}  (TOU={health['is_tou_mode']})")
-    print(f"  Battery:  {health['run_status_label']} (expected: {health['expected_dispatch']})")
-
-    if health['fault_reasons']:
-        print("  Faults:")
-        for r in health['fault_reasons']:
-            print(f"    • {r}")
-
-    if health['ok']:
-        print("✅ Gateway is executing schedule correctly.")
-        return
-
-    # ── Step 3: Gate the recovery behind explicit confirmation ──
-    print(f"\n⚠️  Health verdict: {health['health_status']}")
-    confirm = input("Run TOU mode reset? This will toggle Self-Consumption→TOU. (yes/no): ")
-    if confirm.strip().lower() != "yes":
-        print("Reset cancelled.")
-        return
-
-    # ── Step 4: Execute recovery ──
-    print("\n🔄 Running TOU mode reset...")
-    result = await client.reset_tou_mode(
-        min_soc_pct=10,
-        max_verify_attempts=4,   # up to 60 s of polling
-        verify_interval_s=15,    # 15 s between polls (mobile app cadence)
-    )
-
-    print("\nReset steps:")
-    for step in result['steps']:
-        print(f"  {step}")
-
-    if not result['ok']:
-        print(f"\n❌ Reset failed: {result['error']}")
-        return
-
-    if result['sync_cleared']:
-        print(f"\n✅ Reset complete — gateway ACK confirmed (touSendStatus=null).")
-    else:
-        print(
-            f"\n⚠️  Reset sent but sync unconfirmed "
-            f"(touSendStatus={result['final_send_status']}). "
-            f"This may be a false positive. Monitor run_status to verify."
-        )
-
-    # ── Step 5: Recheck health after recovery ──
-    await asyncio.sleep(5)
-    stats2 = await client.get_stats()
-    live2  = {"run_status": stats2.current.run_status}
-    health2 = await client.get_tou_health(live_stats=live2)
-    print(f"\n📋 Post-reset health: {health2['health_status']} — battery={health2['run_status_label']}")
-
-asyncio.run(check_and_recover_tou())
-```
-
-**Expected output — stuck gateway recovered:**
-```
-TOU Health: FAULT
-  Sync:     SYNC_OK (touSendStatus=None)
-  Mode:     Ausgrid EA11 TOU  (TOU=True)
-  Battery:  Standby (expected: GRID_EXPORT)
-  Faults:
-    • Gateway in TOU mode but run_status=Standby during a GRID_EXPORT block.
-      Expected: battery discharging to grid.
-
-⚠️  Health verdict: FAULT
-Run TOU mode reset? This will toggle Self-Consumption→TOU. (yes/no): yes
-
-🔄 Running TOU mode reset...
-
-Reset steps:
-  SOC guard passed: battery at 72%.
-  Step 1: set_mode(Self-Consumption) → {'code': 200, ...}
-  Step 2: 3 s pause complete.
-  Step 3: set_mode(Time-of-Use) sent — polling for gateway ACK.
-  Step 4 attempt 1/4: waiting 15 s…
-  Step 4 attempt 1: touSendStatus=2 (still pending/failed). Retrying…
-  Step 4 attempt 2/4: waiting 15 s…
-  Step 4 attempt 2: touSendStatus=null — gateway ACK received, sync confirmed.
-  TOU mode reset complete — schedule sync confirmed.
-
-✅ Reset complete — gateway ACK confirmed (touSendStatus=null).
-
-📋 Post-reset health: HEALTHY — battery=Discharging
-```
+If `get_tou_health()` reports a mismatch, there is no known fix in the library.
+Report it, and check the schedule with `franklinwh-cli tou`.
 
 ---
 
 ### Multi-Gateway Accounts — Scoping Rules
 
 > [!WARNING]
-> `get_tou_health()` and `reset_tou_mode()` operate on the **currently selected**
-> gateway (`client.gateway`). For multi-gateway accounts, you must select the
-> correct gateway before calling these methods.
+> `get_tou_health()` operates on the **currently selected** gateway
+> (`client.gateway`). For multi-gateway accounts, you must select the correct
+> gateway before calling it.
 
 ```python
 # ✅ CORRECT — select before calling

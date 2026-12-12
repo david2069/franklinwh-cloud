@@ -1,0 +1,43 @@
+........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 14%]
+........................................................................ [ 18%]
+........................................................................ [ 23%]
+........................................................................ [ 28%]
+........................................................................ [ 32%]
+........................................................................ [ 37%]
+........................................................................ [ 42%]
+........................................................................ [ 46%]
+........................................................................ [ 51%]
+........................................................................ [ 56%]
+........................................................................ [ 60%]
+........................................................................ [ 65%]
+........................................................................ [ 70%]
+........................................................................ [ 74%]
+........................................................................ [ 79%]
+........................................................................ [ 84%]
+........................................................................ [ 88%]
+........................................................................ [ 93%]
+........................................................................ [ 98%]
+.............................                                            [100%]
+=============================== warnings summary ===============================
+tests/test_cli_write_exit_codes.py::TestTou::test_set_ok_exits_0
+  ~/dev/franklinwh-cloud/franklinwh_cloud/cli_commands/tou.py:762: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    print_warning(f"Schedule saved, but the follow-up failed: {e}")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_cli_write_exit_codes.py::TestTou::test_multi_season[reply0-None-0]
+  ~/dev/franklinwh-cloud/franklinwh_cloud/cli_commands/tou.py:1423: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    print_warning(f"Schedule saved, but the follow-up read failed: {e}")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_cli_write_exit_codes.py::TestTou::test_read_only_tou_still_exits_0
+  ~/dev/franklinwh-cloud/franklinwh_cloud/cli.py:508: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    code = await tou.run(client, json_output=args.json,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1541 passed, 39 deselected, 3 warnings in 7.18s
